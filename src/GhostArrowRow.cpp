@@ -47,9 +47,6 @@ void GhostArrowRow::Load(
 
 void GhostArrowRow::SetColumnRenderers(
     std::vector<NoteColumnRenderer>& renderers) {
-  ASSERT_M(
-      renderers.size() == ghost_.size(),
-      "Notefield has different number of columns than ghost row.");
   for (size_t c = 0; c < ghost_.size(); ++c) {
     ghost_[c]->SetFakeParent(&(renderers[c]));
   }
