@@ -941,12 +941,20 @@ float FindLastDisplayedBeat(
   // Probe for last note to draw. Worst case is 0.25x + boost.
   // Adjust search distance so that notes don't pop onto the screen.
   float search_distance = 10;
-  float last_beat_to_draw =
-      player_state->GetDisplayedPosition().song_beat_ + search_distance;
-  float speed_multiplier =
-      player_state->GetDisplayedTiming().GetDisplayedSpeedPercent(
-          player_state->GetDisplayedPosition().song_beat_visible_,
-          player_state->GetDisplayedPosition().music_seconds_visible_);
+  const SongPosition& position = player_state->GetDisplayedPosition();
+  float last_beat_to_draw = position.song_beat_ + search_distance;
+  const TimingData* timing = nullptr;
+  Steps* cur_steps = GAMESTATE->cur_steps_[player_state->player_number_];
+  if (cur_steps != nullptr) {
+    timing = cur_steps->GetTimingData();
+  } else if (GAMESTATE->cur_song_ != nullptr) {
+    timing = &GAMESTATE->cur_song_->song_timing_;
+  }
+  float speed_multiplier = 1.0f;
+  if (timing != nullptr) {
+    speed_multiplier = timing->GetDisplayedSpeedPercent(
+        position.song_beat_visible_, position.music_seconds_visible_);
+  }
 
   const int kNumIterations = 20;
 

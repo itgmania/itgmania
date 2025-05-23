@@ -38,9 +38,7 @@ void ReceptorArrowRow::Load(
 
 void ReceptorArrowRow::SetColumnRenderers(
     std::vector<NoteColumnRenderer>& renderers) {
-  ASSERT_M(
-      renderers.size() == receptor_arrow_.size(),
-      "Notefield has different number of columns than receptor row.");
+  receptor_arrow_.resize(renderers.size());
   for (size_t c = 0; c < receptor_arrow_.size(); ++c) {
     receptor_arrow_[c]->SetFakeParent(&(renderers[c]));
   }

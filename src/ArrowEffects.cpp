@@ -549,32 +549,44 @@ float ArrowEffects::GetYOffset(
   float song_beat = position.song_beat_visible_;
 
   Steps* cur_steps = GAMESTATE->cur_steps_[player_state->player_number_];
+  const TimingData* timing_data = nullptr;
+  if (cur_steps != nullptr) {
+    timing_data = cur_steps->GetTimingData();
+  } else if (GAMESTATE->cur_song_ != nullptr) {
+    timing_data = &GAMESTATE->cur_song_->song_timing_;
+  }
 
   /* Usually, fTimeSpacing is 0 or 1, in which case we use entirely beat spacing
    * or entirely time spacing (respectively). Occasionally, we tween between
    * them. */
   if (curr_options->time_spacing_ != 1.0f) {
-    if (GAMESTATE->in_step_editor_) {
-      // Use constant spacing in step editor
+    if (GAMESTATE->in_step_editor_ || timing_data == nullptr) {
+      // Use constant spacing when chart timing is unavailable.
       y_offset = note_beat - song_beat;
     } else {
       y_offset = GetDisplayedBeat(player_state, note_beat) -
                  GetDisplayedBeat(player_state, song_beat);
-      y_offset *= cur_steps->GetTimingData()->GetDisplayedSpeedPercent(
+      y_offset *= timing_data->GetDisplayedSpeedPercent(
           position.song_beat_visible_, position.music_seconds_visible_);
     }
     y_offset *= 1 - curr_options->time_spacing_;
   }
 
   if (curr_options->time_spacing_ != 0.0f) {
-    float song_seconds = player_state->position_.music_seconds_visible_;
-    float note_seconds =
-        cur_steps->GetTimingData()->GetElapsedTimeFromBeat(note_beat);
-    float seconds_until_step = note_seconds - song_seconds;
-    float bpm = curr_options->scroll_bpm_;
-    float bps = bpm / 60.f / GAMESTATE->song_options_.GetCurrent().music_rate_;
-    float y_offset_time_spacing = seconds_until_step * bps;
-    y_offset += y_offset_time_spacing * curr_options->time_spacing_;
+    if (timing_data == nullptr) {
+      // A preview can be drawn while no song or steps are selected. Preserve
+      // a usable beat-based position instead of dereferencing a missing chart.
+      y_offset += (note_beat - song_beat) * curr_options->time_spacing_;
+    } else {
+      float song_seconds = player_state->position_.music_seconds_visible_;
+      float note_seconds = timing_data->GetElapsedTimeFromBeat(note_beat);
+      float seconds_until_step = note_seconds - song_seconds;
+      float bpm = curr_options->scroll_bpm_;
+      float bps =
+          (bpm / 60.f / GAMESTATE->song_options_.GetCurrent().music_rate_);
+      float y_offset_time_spacing = seconds_until_step * bps;
+      y_offset += y_offset_time_spacing * curr_options->time_spacing_;
+    }
   }
 
   // TODO: If we allow noteskins to have metricable row spacing
@@ -583,7 +595,7 @@ float ArrowEffects::GetYOffset(
 
   // Factor in scroll speed
   float scroll_speed = curr_options->scroll_speed_;
-  if (curr_options->max_scroll_bpm_ != 0) {
+  if (curr_options->max_scroll_bpm_ != 0 && player_state->read_bpm_ > 0) {
     scroll_speed = curr_options->max_scroll_bpm_ /
                    (player_state->read_bpm_ *
                     GAMESTATE->song_options_.GetCurrent().music_rate_);
@@ -1184,7 +1196,7 @@ float ArrowEffects::GetMoveZ(int col) {
   return f;
 }
 
-#define CENTER_LINE_Y 160  // from fYOffset == 0
+#define CENTER_LINE_Y 160  // from y_offset == 0
 #define FADE_DIST_Y 40
 
 static float GetCenterLine() {
@@ -1719,7 +1731,7 @@ int GetYOffset(lua_State* L) {
   return 3;
 }
 
-// ( PlayerState ps, int iCol, float fYOffset, float fYReverseOffsetPixels )
+// ( PlayerState ps, int iCol, float y_offset, float fYReverseOffsetPixels )
 int GetYPos(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   float y_reverse_offset_pixels = YReverseOffset(L, 4);
@@ -1741,7 +1753,7 @@ int GetYOffsetFromYPos(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, int iCol, float fYOffset )
+// ( PlayerState ps, int iCol, float y_offset )
 int GetXPos(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
@@ -1749,7 +1761,7 @@ int GetXPos(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, int iCol, float fYOffset )
+// ( PlayerState ps, int iCol, float y_offset )
 int GetZPos(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
@@ -1757,7 +1769,7 @@ int GetZPos(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, float fYOffset, int iCol )
+// ( PlayerState ps, float y_offset, int iCol )
 int GetRotationX(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
@@ -1767,7 +1779,7 @@ int GetRotationX(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, float fYOffset, int iCol )
+// ( PlayerState ps, float y_offset, int iCol )
 int GetRotationY(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
@@ -1797,7 +1809,7 @@ int ReceptorGetRotationZ(lua_State* L) {
   return 1;
 }
 
-//( PlayerState ps, int iCol, float fYOffset, float fPercentFadeToFail, float
+//( PlayerState ps, int iCol, float y_offset, float fPercentFadeToFail, float
 // fYReverseOffsetPixels, float fDrawDistanceBeforeTargetsPixels, float
 // fFadeInPercentOfDrawFar )
 int GetAlpha(lua_State* L) {
@@ -1826,7 +1838,7 @@ int GetAlpha(lua_State* L) {
   return 1;
 }
 
-//( PlayerState ps, int iCol, float fYOffset, float fPercentFadeToFail, float
+//( PlayerState ps, int iCol, float y_offset, float fPercentFadeToFail, float
 // fYReverseOffsetPixels, float fDrawDistanceBeforeTargetsPixels, float
 // fFadeInPercentOfDrawFar )
 int GetGlow(lua_State* L) {
@@ -1871,7 +1883,7 @@ int NeedZBuffer(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, float fYOffset, int iCol )
+// ( PlayerState ps, float y_offset, int iCol )
 int GetZoom(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
@@ -1879,7 +1891,7 @@ int GetZoom(lua_State* L) {
   return 1;
 }
 
-// ( PlayerState ps, float fYOffset, fOverlappedTime )
+// ( PlayerState ps, float y_offset, fOverlappedTime )
 int GetFrameWidthScale(lua_State* L) {
   PlayerState* ps = Luna<PlayerState>::check(L, 1);
   ArrowEffects::SetCurrentOptions(&ps->player_options_.GetCurrent());
