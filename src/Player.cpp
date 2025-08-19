@@ -2367,7 +2367,14 @@ void Player::Step(
             if ((p_tn->type_ == TapNoteType_Lift) == release) {
               const auto& disabled_windows =
                   player_state_->player_options_.GetCurrent().disabled_windows_;
-              if (seconds_from_exact <= GetWindowSeconds(TW_W1) &&
+              // Lifts have a wider window, anything above W3 is a W1
+              if (p_tn->type_ == TapNoteType_Lift) {
+                if (seconds_from_exact <= GetWindowSeconds(TW_W3) &&
+                    !disabled_windows[TW_W3]) {
+                  score = TNS_W1;
+                }
+              } else if (
+                  seconds_from_exact <= GetWindowSeconds(TW_W1) &&
                   !disabled_windows[TW_W1]) {
                 score = TNS_W1;
               } else if (
