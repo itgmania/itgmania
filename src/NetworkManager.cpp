@@ -20,12 +20,16 @@
 #include "EnumHelper.h"
 #include "LuaManager.h"
 #include "Preference.h"
+#include "PrefsManager.h"
 #include "ProductInfo.h"
 #include "RageFile.h"
 #include "RageFileManager.h"
 #include "RageLog.h"
 #include "RageTimer.h"
 #include "RageUtil.h"
+#include "ScreenManager.h"
+#include "ScreenPrompt.h"
+#include "ScreenTextEntry.h"
 #include "SpecialFiles.h"
 #include "StdString.h"
 #include "ixwebsocket/IXHttp.h"
@@ -83,6 +87,19 @@ static constexpr float kMaxMainThreadTaskSecondsPerUpdate = 0.001f;
 
 // The most requests either pool runs at once, whatever the preferences say.
 static constexpr int kMaxConcurrencyLimit = 32;
+static bool GetNetworkHost(const std::string& url, std::string& host) {
+  std::string protocol;
+  std::string path;
+  std::string query;
+  int port;
+  if (!ix::UrlParser::parse(url, protocol, host, path, query, port) ||
+      (protocol != "http" && protocol != "https" && protocol != "ws" &&
+       protocol != "wss")) {
+    return false;
+  }
+  MakeLower(host);
+  return !host.empty() && host.find_first_of(",* \t\r\n") == std::string::npos;
+}
 
 XToString(WebSocketMessageType);
 StringToX(WebSocketMessageType);
@@ -104,8 +121,7 @@ void HttpRequestPool::Enqueue(
       return;
     }
 
-    this->queue_.push_back(
-        Job{request, std::move(task), this->next_sequence_++});
+    this->queue_.push_back(Job{request, std::move(task), this->next_sequence_++});
 
     // Start another thread when there are more requests waiting than idle
     // threads to take them.
@@ -278,9 +294,13 @@ void NetworkManager::CloseAllWebSockets() {
     web_socket_handles_copy = this->web_socket_handles_;
   }
 
-  for (auto& handle : web_socket_handles_copy) {
+  for (const WebSocketHandlePtr& handle : web_socket_handles_copy) {
+    const bool wasClosed = handle->closed.exchange(true);
     handle->web_socket_.disableAutomaticReconnection();
     handle->web_socket_.stop();
+    if (!wasClosed && handle->on_close_) {
+      handle->on_close_();
+    }
   }
 }
 
@@ -295,8 +315,7 @@ void NetworkManager::RunWebSocketWorker() {
                !this->web_socket_worker_queue_.empty();
       });
 
-      if (this->shutdown_workers_.load() &&
-          this->web_socket_worker_queue_.empty()) {
+      if (this->shutdown_workers_.load() && this->web_socket_worker_queue_.empty()) {
         return;
       }
 
@@ -359,6 +378,92 @@ void NetworkManager::Update() {
       break;
     }
   }
+  ShowPermissionPrompt();
+}
+
+void NetworkManager::RequestPermission(
+    const std::string& url, std::function<void(bool)> onDecision,
+    std::function<bool()> isCancelled) {
+  EnqueueMainThreadTask([this, url, onDecision, isCancelled]() {
+    if (isCancelled()) {
+      onDecision(false);
+      return;
+    }
+    if (IsUrlAllowed(url)) {
+      onDecision(true);
+      return;
+    }
+    std::string host;
+    if (!http_enabled_.Get() || !GetNetworkHost(url, host) ||
+        sessionDeniedHosts.count(host) != 0) {
+      onDecision(false);
+      return;
+    }
+    pendingPermissions.push_back({host, onDecision, isCancelled});
+  });
+}
+
+void NetworkManager::ShowPermissionPrompt() {
+  if (!permissionHost.empty()) {
+    return;
+  }
+  std::vector<PendingPermission> requests;
+  requests.swap(pendingPermissions);
+  for (const PendingPermission& request : requests) {
+    if (request.isCancelled() || !http_enabled_.Get()) {
+      request.onDecision(false);
+    } else {
+      pendingPermissions.push_back(request);
+    }
+  }
+  if (pendingPermissions.empty() || SCREENMAN == nullptr) {
+    return;
+  }
+  Screen* screen = SCREENMAN->GetTopScreen();
+  ScreenWithMenuElements* menu = dynamic_cast<ScreenWithMenuElements*>(screen);
+  if (screen == nullptr || (menu != nullptr && menu->IsTransitioning()) ||
+      dynamic_cast<ScreenPrompt*>(screen) != nullptr ||
+      dynamic_cast<ScreenTextEntry*>(screen) != nullptr) {
+    return;
+  }
+  permissionHost = pendingPermissions.front().host;
+  SCREENMAN->AddNewScreenToTop("ScreenNetworkPermission");
+}
+
+void NetworkManager::ResolvePermission(
+    const std::string& host, bool allow, bool remember) {
+  if (host.empty() || host != permissionHost) {
+    return;
+  }
+  permissionHost.clear();
+  const bool hasRequests = std::any_of(
+      pendingPermissions.begin(), pendingPermissions.end(),
+      [&host](const PendingPermission& request) {
+        return request.host == host && !request.isCancelled();
+      });
+  allow = allow && http_enabled_.Get() && hasRequests;
+  if (allow) {
+    sessionAllowedHosts.insert(host);
+    if (remember) {
+      std::string hosts = http_allow_hosts_.Get();
+      if (!hosts.empty()) {
+        hosts += ",";
+      }
+      http_allow_hosts_.Set(hosts + host);
+      PREFSMAN->SavePrefsToDisk();
+    }
+  } else if (hasRequests) {
+    sessionDeniedHosts.insert(host);
+  }
+  std::vector<PendingPermission> requests;
+  requests.swap(pendingPermissions);
+  for (const PendingPermission& request : requests) {
+    if (request.host == host) {
+      request.onDecision(allow && !request.isCancelled());
+    } else {
+      pendingPermissions.push_back(request);
+    }
+  }
 }
 
 bool NetworkManager::IsUrlAllowed(const std::string& url) {
@@ -366,24 +471,13 @@ bool NetworkManager::IsUrlAllowed(const std::string& url) {
     return false;
   }
 
-  std::string protocol;
   std::string host;
-  std::string path;
-  std::string query;
-  int port;
-
-  bool valid = ix::UrlParser::parse(url, protocol, host, path, query, port);
-
-  if (!valid) {
+  if (!GetNetworkHost(url, host)) {
     return false;
   }
-
-  if (protocol != "http" && protocol != "https" && protocol != "ws" &&
-      protocol != "wss") {
-    return false;
+  if (sessionAllowedHosts.count(host) != 0) {
+    return true;
   }
-
-  MakeLower(host);
 
   std::string allowed_hosts_str = this->http_allow_hosts_.Get();
   MakeLower(allowed_hosts_str);
@@ -391,7 +485,7 @@ bool NetworkManager::IsUrlAllowed(const std::string& url) {
   std::vector<std::string> allowed_hosts;
   split(allowed_hosts_str, ",", allowed_hosts);
 
-  for (const auto& allowed_host : allowed_hosts) {
+  for (const std::string& allowed_host : allowed_hosts) {
     // subdomain wildcards; ".domain" doesn't match "*.domain", but "a.domain"
     // does
     if (allowed_host.substr(0, 2) == "*." &&
@@ -412,7 +506,7 @@ bool NetworkManager::IsUrlAllowed(const std::string& url) {
 }
 
 HttpRequestFuturePtr NetworkManager::HttpRequest(const HttpRequestArgs& args) {
-  auto download_file = std::make_shared<RageFile>();
+  std::shared_ptr<RageFile> download_file = std::make_shared<RageFile>();
   std::string download_filename;
 
   ix::HttpRequestArgsPtr req =
@@ -427,17 +521,14 @@ HttpRequestFuturePtr NetworkManager::HttpRequest(const HttpRequestArgs& args) {
 
   if (!args.download_file_.empty()) {
     download_filename = std::string("/Downloads/") + args.download_file_;
-    if (!download_file->Open(
-            download_filename, RageFile::WRITE | RageFile::STREAMED)) {
-      req->cancel = true;
-    }
 
     // A weak reference: the request owns this callback, and a strong one would
     // keep the request and its file object alive forever.
     std::weak_ptr<ix::HttpRequestArgs> weak_req = req;
     req->onChunkCallback = [download_file, weak_req](const std::string& data) {
       if (download_file->Write(data.c_str(), data.size()) < 0) {
-        if (auto request = weak_req.lock()) {
+        ix::HttpRequestArgsPtr request = weak_req.lock();
+        if (request) {
           request->cancel = true;
         }
       }
@@ -460,48 +551,74 @@ HttpRequestFuturePtr NetworkManager::HttpRequest(const HttpRequestArgs& args) {
     req->onProgressCallback = args.on_progress_;
   }
 
-  HttpRequestPool& pool = args.download_file_.empty() ? *this->request_pool_
-                                                      : *this->download_pool_;
-
-  pool.Enqueue(
-      req,
-      [this, req, args, download_file,
-       download_filename](ix::HttpClient& client) -> std::function<void()> {
-        if (this->shutdown_workers_.load()) {
-          return nullptr;
-        }
-
-        ix::HttpResponsePtr response =
-            client.request(req->url, req->verb, req->body, req);
-
-        if (!args.download_file_.empty()) {
-          std::string error = download_file->GetError();
-          download_file->Close();
-
-          if (!error.empty()) {
-            std::string error_message =
-                "could not write to " + download_file->GetPath() + ": " + error;
-            FILEMAN->Remove(download_filename);
-            return [args, error_message]() {
-              if (args.on_file_error_) {
-                args.on_file_error_(error_message);
-              }
-            };
-          }
-        }
-
-        return [args, response]() {
+  RequestPermission(
+      args.url_,
+      [this, req, args, download_file, download_filename](bool allowed) {
+        if (req->cancel.load()) {
           if (args.on_response_) {
-            args.on_response_(response);
+            args.on_response_(
+                std::make_shared<ix::HttpResponse>(
+                    0, "", ix::HttpErrorCode::Cancelled));
           }
-        };
-      });
+          return;
+        }
+        if (!allowed) {
+          req->cancel = true;
+          if (args.onBlocked) {
+            args.onBlocked();
+          }
+          return;
+        }
+        if (!args.download_file_.empty() &&
+            !download_file->Open(
+                download_filename, RageFile::WRITE | RageFile::STREAMED)) {
+          req->cancel = true;
+        }
+
+        HttpRequestPool& pool = args.download_file_.empty() ? *this->request_pool_
+                                                          : *this->download_pool_;
+        pool.Enqueue(
+            req,
+            [this, req, args, download_file, download_filename](
+                ix::HttpClient& client) -> std::function<void()> {
+              if (this->shutdown_workers_.load()) {
+                return nullptr;
+              }
+
+              ix::HttpResponsePtr response =
+                  client.request(req->url, req->verb, req->body, req);
+
+              if (!args.download_file_.empty()) {
+                std::string error = download_file->GetError();
+                download_file->Close();
+
+                if (!error.empty()) {
+                  std::string error_message = "could not write to " +
+                                             download_file->GetPath() + ": " +
+                                             error;
+                  FILEMAN->Remove(download_filename);
+                  return [args, error_message]() {
+                    if (args.on_file_error_) {
+                      args.on_file_error_(error_message);
+                    }
+                  };
+                }
+              }
+
+              return [args, response]() {
+                if (args.on_response_) {
+                  args.on_response_(response);
+                }
+              };
+            });
+      },
+      [req]() { return req->cancel.load(); });
 
   return std::make_shared<HttpRequestFuture>(req);
 }
 
 WebSocketHandlePtr NetworkManager::WebSocket(const WebSocketArgs& args) {
-  auto handle = std::make_shared<WebSocketHandle>();
+  WebSocketHandlePtr handle = std::make_shared<WebSocketHandle>();
   handle->on_close_ = args.on_close_;
 
   handle->web_socket_.setUrl(args.url_);
@@ -541,18 +658,30 @@ WebSocketHandlePtr NetworkManager::WebSocket(const WebSocketArgs& args) {
     handle->web_socket_.disableAutomaticReconnection();
   }
 
-  {
-    std::lock_guard<std::mutex> lock(this->web_socket_worker_mutex_);
-    this->web_socket_worker_queue_.push([this, handle]() {
-      if (this->shutdown_workers_.load()) {
-        return;
-      }
+  RequestPermission(
+      args.url_,
+      [this, handle, args](bool allowed) {
+        if (handle->closed.load()) {
+          return;
+        }
+        if (!allowed) {
+          handle->closed = true;
+          if (args.onBlocked) {
+            args.onBlocked();
+          }
+          return;
+        }
+        std::lock_guard<std::mutex> lock(this->web_socket_worker_mutex_);
+        this->web_socket_worker_queue_.push([this, handle]() {
+          if (this->shutdown_workers_.load() || handle->closed.load()) {
+            return;
+          }
 
-      handle->web_socket_.start();
-    });
-  }
-
-  this->web_socket_worker_cv_.notify_one();
+          handle->web_socket_.start();
+        });
+        this->web_socket_worker_cv_.notify_one();
+      },
+      [handle]() { return handle->closed.load(); });
 
   {
     std::lock_guard<std::mutex> lock(this->web_socket_handles_mutex_);
@@ -617,6 +746,9 @@ int WebSocketHandle::Close(lua_State* L) {
   void* udata = luaL_checkudata(L, 1, "WebSocketHandle");
   auto handle = *static_cast<WebSocketHandlePtr*>(udata);
 
+  if (handle->closed.exchange(true)) {
+    return 1;
+  }
   LUA->YieldLua();
   handle->web_socket_.stop();
   LUA->UnyieldLua();
@@ -841,23 +973,22 @@ class LunaNetworkManager : public Luna<NetworkManager> {
     lua_pop(L, 1);
 
     args.on_file_error_ = [p, on_progress_ref,
-                           on_response_ref](const std::string& error_message) {
-      p->EnqueueMainThreadTask(
-          [error_message, on_progress_ref, on_response_ref]() {
-            Lua* L = LUA->Get();
+                        on_response_ref](const std::string& error_message) {
+      p->EnqueueMainThreadTask([error_message, on_progress_ref, on_response_ref]() {
+        Lua* L = LUA->Get();
 
-            luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
+        luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
 
-            if (on_response_ref != LUA_NOREF) {
-              handleFileError(L, error_message, on_response_ref);
-            }
+        if (on_response_ref != LUA_NOREF) {
+          handleFileError(L, error_message, on_response_ref);
+        }
 
-            LUA->Release(L);
-          });
+        LUA->Release(L);
+      });
     };
 
     args.on_response_ = [p, on_progress_ref,
-                         on_response_ref](const ix::HttpResponsePtr& response) {
+                       on_response_ref](const ix::HttpResponsePtr& response) {
       p->EnqueueMainThreadTask([response, on_progress_ref, on_response_ref]() {
         Lua* L = LUA->Get();
 
@@ -871,22 +1002,22 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       });
     };
 
-    if (p->IsUrlAllowed(args.url_)) {
-      auto fut = p->HttpRequest(args);
-
-      void* vp = lua_newuserdata(L, sizeof(std::shared_ptr<HttpRequestFuture>));
-      new (vp) std::shared_ptr<::HttpRequestFuture>(fut);
-      luaL_getmetatable(L, "HttpRequestFuture");
-      lua_setmetatable(L, -2);
-      return 1;
-    } else {
-      LOG->Warn("blocked access to %s", args.url_.c_str());
-      luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
-      if (on_response_ref != LUA_NOREF) {
-        handleUrlForbidden(L, args.url_, on_response_ref);
-      }
-      return 0;
-    }
+    args.onBlocked = [p, url = args.url_, on_progress_ref, on_response_ref]() {
+      p->EnqueueMainThreadTask([url_, on_progress_ref, on_response_ref]() {
+        Lua* L = LUA->Get();
+        luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
+        if (on_response_ref != LUA_NOREF) {
+          handleUrlForbidden(L, url, on_response_ref);
+        }
+        LUA->Release(L);
+      });
+    };
+    HttpRequestFuturePtr future = p->HttpRequest(args);
+    void* vp = lua_newuserdata(L, sizeof(HttpRequestFuturePtr));
+    new (vp) HttpRequestFuturePtr(future);
+    luaL_getmetatable(L, "HttpRequestFuture");
+    lua_setmetatable(L, -2);
+    return 1;
   }
 
   static int WebSocket(T* p, lua_State* L) {
@@ -991,18 +1122,18 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       ix::WebSocketCloseInfo close_info = msg.closeInfo;
       bool binary = msg.binary;
 
-      p->EnqueueMainThreadTask([type, data, error_info, open_info, close_info,
-                                binary, on_message_ref]() {
-        Lua* L = LUA->Get();
+      p->EnqueueMainThreadTask(
+          [type, data, error_info, open_info, close_info, binary, on_message_ref]() {
+            Lua* L = LUA->Get();
 
-        if (on_message_ref != LUA_NOREF) {
-          handleMessage(
-              L, type, data, error_info, open_info, close_info, binary,
-              on_message_ref);
-        }
+            if (on_message_ref != LUA_NOREF) {
+              handleMessage(
+                  L, type, data, error_info, open_info, close_info, binary,
+                  on_message_ref);
+            }
 
-        LUA->Release(L);
-      });
+            LUA->Release(L);
+          });
     };
 
     args.on_close_ = [p, on_message_ref]() {
@@ -1017,21 +1148,21 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       });
     };
 
-    if (p->IsUrlAllowed(args.url_)) {
-      auto handle = p->WebSocket(args);
-
-      void* vp = lua_newuserdata(L, sizeof(std::shared_ptr<WebSocketHandle>));
-      new (vp) std::shared_ptr<::WebSocketHandle>(handle);
-      luaL_getmetatable(L, "WebSocketHandle");
-      lua_setmetatable(L, -2);
-      return 1;
-    } else {
-      LOG->Warn("blocked access to %s", args.url_.c_str());
-      if (on_message_ref != LUA_NOREF) {
-        handleWebSocketUrlForbidden(L, args.url_, on_message_ref);
-      }
-      return 0;
-    }
+    args.onBlocked = [p, url = args.url_, on_message_ref]() {
+      p->EnqueueMainThreadTask([url_, on_message_ref]() {
+        Lua* L = LUA->Get();
+        if (on_message_ref != LUA_NOREF) {
+          handleWebSocketUrlForbidden(L, url, on_message_ref);
+        }
+        LUA->Release(L);
+      });
+    };
+    WebSocketHandlePtr handle = p->WebSocket(args);
+    void* vp = lua_newuserdata(L, sizeof(WebSocketHandlePtr));
+    new (vp) WebSocketHandlePtr(handle);
+    luaL_getmetatable(L, "WebSocketHandle");
+    lua_setmetatable(L, -2);
+    return 1;
   }
 
   static int UrlEncode(T* p, lua_State* L) {
@@ -1084,7 +1215,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
 
  private:
   static void handleUrlForbidden(
-      Lua* L, std::string& url, int on_response_ref) {
+      Lua* L, const std::string& url, int on_response_ref) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, on_response_ref);
     luaL_unref(L, LUA_REGISTRYINDEX, on_response_ref);
 
@@ -1220,7 +1351,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
   }
 
   static void handleWebSocketUrlForbidden(
-      Lua* L, std::string& url, int on_message_ref) {
+      Lua* L, const std::string& url, int on_message_ref) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, on_message_ref);
     luaL_unref(L, LUA_REGISTRYINDEX, on_message_ref);
 
@@ -1240,8 +1371,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       Lua* L, ix::WebSocketMessageType type, const std::string& data,
       const ix::WebSocketErrorInfo& error_info,
       const ix::WebSocketOpenInfo& open_info,
-      const ix::WebSocketCloseInfo& close_info, bool binary,
-      int on_message_ref) {
+      const ix::WebSocketCloseInfo& close_info, bool binary, int on_message_ref) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, on_message_ref);
 
     lua_newtable(L);
