@@ -1030,6 +1030,12 @@ static void InitializeConfOptions() {
   g_ConfOptions.back().effects_ = OPT_APPLY_GRAPHICS;
   ADD(ConfOption("FastNoteRendering", MovePref<bool>, "Off", "On"));
   ADD(ConfOption("ShowStats", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordEnabled", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordShowSongInfo", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordShowEditorSongInfo", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordShowLobbyInfo", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordAllowJoin", MovePref<bool>, "Off", "On"));
+  ADD(ConfOption("DiscordShowElapsedTime", MovePref<bool>, "Off", "On"));
   ADD(ConfOption("ShowBanners", MovePref<bool>, "Off", "On"));
 
   // Sound options

@@ -60,6 +60,7 @@
  */
 
 #include "ScreenManager.h"
+#include "DiscordManager.h"
 
 #include <algorithm>
 #include <map>
@@ -288,6 +289,7 @@ ScreenManager::~ScreenManager() {
 
 // This is called when we start up, and when the theme changes or is reloaded.
 void ScreenManager::ThemeChanged() {
+  if (DISCORD) DISCORD->Reset();
   LOG->Trace("ScreenManager::ThemeChanged");
 
   // reload common sounds
