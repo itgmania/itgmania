@@ -129,10 +129,11 @@ TEST(StepParityTest, StepsGetNoteAnnotationsOnDemand) {
   Song song;
   song.song_timing_.AddSegment(BPMSegment(0, 120.0f));
 
-  Steps* single = song.CreateSteps();
+  std::unique_ptr<Steps> owned_single = song.CreateSteps();
+  Steps* single = owned_single.get();
   single->steps_type_ = StepsType_dance_single;
   single->SetSMNoteData("1000\n0001\n1000\n0100\n0001\n0100\n1000\n0000\n");
-  song.AddSteps(single);
+  song.AddSteps(std::move(owned_single));
 
   std::vector<NoteAnnotation> annotations =
       single->GetNoteAnnotations(PLAYER_1);
@@ -140,19 +141,21 @@ TEST(StepParityTest, StepsGetNoteAnnotationsOnDemand) {
   EXPECT_FLOAT_EQ(annotations[0].beat_, 0.0f);
   EXPECT_TRUE(annotations[4].tech_.test(TechCountsCategory_FullCrossovers));
 
-  Steps* couple = song.CreateSteps();
+  std::unique_ptr<Steps> owned_couple = song.CreateSteps();
+  Steps* couple = owned_couple.get();
   couple->steps_type_ = StepsType_dance_couple;
   // P1 has 1 tap on beat 0; P2 has 2 taps on beats 0 and 1.
   couple->SetSMNoteData("10001000\n00000001\n00000000\n00000000\n");
-  song.AddSteps(couple);
+  song.AddSteps(std::move(owned_couple));
 
   EXPECT_EQ(couple->GetNoteAnnotations(PLAYER_1).size(), 1u);
   EXPECT_EQ(couple->GetNoteAnnotations(PLAYER_2).size(), 2u);
 
-  Steps* pump = song.CreateSteps();
+  std::unique_ptr<Steps> owned_pump = song.CreateSteps();
+  Steps* pump = owned_pump.get();
   pump->steps_type_ = StepsType_pump_single;
   pump->SetSMNoteData("10000\n01000\n00100\n00010\n");
-  song.AddSteps(pump);
+  song.AddSteps(std::move(owned_pump));
 
   EXPECT_TRUE(pump->GetNoteAnnotations(PLAYER_1).empty());
 }

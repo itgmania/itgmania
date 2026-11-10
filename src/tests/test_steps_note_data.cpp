@@ -83,7 +83,7 @@ TEST_F(StepsNoteDataTest, OverwriteSSCPreservesDiskBackedAndUnknownStyleSteps) {
   ASSERT_EQ(song.GetUnknownStyleSteps().size(), 1u);
 
   Steps* known = song.GetAllSteps()[0];
-  Steps* unknown = song.GetUnknownStyleSteps()[0];
+  Steps* unknown = song.GetUnknownStyleSteps()[0].get();
   // LoadFromSimfile() leaves note_data_sm_ populated transiently for stats
   // calculation; release it (as Song::LoadFromSongDir() does) so Write() must
   // read note data back from disk before truncating path.
@@ -150,13 +150,14 @@ TEST_F(StepsNoteDataTest, EmptyNotesTagClearsNoteData) {
 
 TEST_F(StepsNoteDataTest, ProfileEditRetainsNoteDataAfterRelease) {
   Song song;
-  Steps* steps = song.CreateSteps();
+  std::unique_ptr<Steps> owned_steps = song.CreateSteps();
+  Steps* steps = owned_steps.get();
   steps->steps_type_ = StepsType_dance_single;
   steps->SetLoadedFromProfile(ProfileSlot_Player1);
   steps->SetFilename(TestPath("nonexistent.edit"));
   const std::string kEditNotes = "1000\n0000\n0000\n0001";
   steps->SetSMNoteData(kEditNotes);
-  song.AddSteps(steps);
+  song.AddSteps(std::move(owned_steps));
 
   steps->ReleaseDiskBackedNoteData();
 
