@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -73,6 +74,16 @@ Steps::Steps(Song* song)
       specified_bpm_max_(0) {}
 
 Steps::~Steps() {}
+
+std::unique_ptr<Steps> Steps::Clone() const {
+  return std::unique_ptr<Steps>(new Steps(*this));
+}
+
+void Steps::CopyDataFrom(const Steps& other) {
+  Song* song = song_;
+  *this = other;
+  song_ = song;
+}
 
 void Steps::GetDisplayBpms(DisplayBpms& add_to) const {
   if (this->GetDisplayBPM() == DISPLAY_BPM_SPECIFIED) {
