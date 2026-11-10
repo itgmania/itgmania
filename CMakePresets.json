@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "configurePresets": [
+    {
+      "name": "windows-7",
+      "displayName": "Windows (MSVC v143; Windows 7 compatible)",
+      "description": "Configure with Visual Studio 2026 and the MSVC v143 toolset.",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/build/windows-v143",
+      "toolset": "v143"
+    }
+  ]
+}

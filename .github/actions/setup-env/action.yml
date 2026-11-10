@@ -90,6 +90,7 @@ runs:
     - name: Set CMake environment variables (Windows x86_64)
       if: inputs.os == 'windows-2022'
       run: |
+        echo "CMAKE_FLAGS=-T v143" >> $env:GITHUB_ENV
         echo "CMAKE_BUILD_FLAGS=--parallel $env:NUMBER_OF_PROCESSORS" >> $env:GITHUB_ENV
         echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
       shell: pwsh
