@@ -6,6 +6,9 @@ themes, modules, and charts can contact.
 On the first visit, create a six-digit operator PIN and enter it again to
 confirm. Later visits require the PIN. Use a keyboard, or move around the
 numeric keypad with the menu buttons and press Start to select a key.
+Select erases the last digit. The keypad's Back button, the mapped Back
+button, and Escape close the screen. Keyboard mappings take precedence over
+direct digit entry; Enter selects a key when mapped to Start.
 After six digits, the keypad selects **Done**; press Start to submit.
 Authentication ends when leaving the screen.
 

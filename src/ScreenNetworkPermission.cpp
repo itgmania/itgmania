@@ -242,7 +242,7 @@ void ScreenNetworkPermission::RefreshDisplay() {
     m_Pin.SetText(std::string(m_sPin.size(), '*'));
     for (int i = 0; i < 12; ++i) {
       std::string label = i < 9     ? std::to_string(i + 1)
-                          : i == 9  ? THEME->GetString(m_sName, "Erase")
+                          : i == 9  ? THEME->GetString(m_sName, "Back")
                           : i == 10 ? "0"
                                     : THEME->GetString(m_sName, "Done");
       m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
@@ -303,9 +303,8 @@ void ScreenNetworkPermission::Select() {
     if (m_iKey == 11) {
       SubmitPin();
     } else if (m_iKey == 9) {
-      if (!m_sPin.empty()) {
-        m_sPin.pop_back();
-      }
+      m_bAuthenticated = false;
+      Cancel(SM_GoToPrevScreen);
     } else if (m_sPin.size() < 6) {
       m_sPin += m_iKey == 10 ? '0' : static_cast<char>('1' + m_iKey);
       if (m_sPin.size() == 6) {
@@ -343,55 +342,10 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
       input.type != IET_FIRST_PRESS) {
     return true;
   }
-  if (input.DeviceI.device == DEVICE_KEYBOARD) {
-    const DeviceButton key = input.DeviceI.button;
-    if (m_State != State::Manage) {
-      int digit = -1;
-      if (key >= KEY_C0 && key <= KEY_C9) {
-        digit = key - KEY_C0;
-      } else if (key >= KEY_KP_C0 && key <= KEY_KP_C9) {
-        digit = key - KEY_KP_C0;
-      }
-      if (digit >= 0) {
-        if (m_sPin.size() < 6) {
-          m_sPin += static_cast<char>('0' + digit);
-          if (m_sPin.size() == 6) {
-            m_iKey = 11;
-          }
-        }
-        RefreshDisplay();
-        return true;
-      }
-      if (key == KEY_BACK) {
-        if (!m_sPin.empty()) {
-          m_sPin.pop_back();
-        }
-        RefreshDisplay();
-        return true;
-      }
-      if (key == KEY_ENTER || key == KEY_KP_ENTER) {
-        Select();
-        return true;
-      }
-    }
-    switch (key) {
-      case KEY_UP:
-        return MenuUp(input);
-      case KEY_DOWN:
-        return MenuDown(input);
-      case KEY_LEFT:
-        return MenuLeft(input);
-      case KEY_RIGHT:
-        return MenuRight(input);
-      case KEY_ENTER:
-      case KEY_KP_ENTER:
-        return MenuStart(input);
-      case KEY_ESC:
-        return MenuBack(input);
-      default:
-        break;
-    }
+  if (input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+    return MenuBack(input);
   }
+  // Honor game mappings before optional direct keyboard entry.
   switch (input.MenuI) {
     case GAME_BUTTON_MENUUP:
       return MenuUp(input);
@@ -405,9 +359,34 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
       return MenuStart(input);
     case GAME_BUTTON_BACK:
       return MenuBack(input);
-    default:
+    case GAME_BUTTON_SELECT:
+      if (m_State != State::Manage && !m_sPin.empty()) {
+        m_sPin.pop_back();
+        RefreshDisplay();
+      }
       return true;
+    default:
+      break;
   }
+  if (m_State != State::Manage && input.DeviceI.device == DEVICE_KEYBOARD) {
+    const DeviceButton key = input.DeviceI.button;
+    int digit = -1;
+    if (key >= KEY_C0 && key <= KEY_C9) {
+      digit = key - KEY_C0;
+    } else if (key >= KEY_KP_C0 && key <= KEY_KP_C9) {
+      digit = key - KEY_KP_C0;
+    }
+    if (digit >= 0 && m_sPin.size() < 6) {
+      m_sPin += static_cast<char>('0' + digit);
+      if (m_sPin.size() == 6) {
+        m_iKey = 11;
+      }
+    } else if (key == KEY_BACK && !m_sPin.empty()) {
+      m_sPin.pop_back();
+    }
+    RefreshDisplay();
+  }
+  return true;
 }
 
 bool ScreenNetworkPermission::MenuUp(const InputEventPlus& input) {
@@ -446,15 +425,9 @@ bool ScreenNetworkPermission::MenuStart(const InputEventPlus& input) {
 }
 
 bool ScreenNetworkPermission::MenuBack(const InputEventPlus& input) {
-  if (m_State != State::Manage && m_bAuthenticated) {
-    m_sPin.clear();
-    m_sNewPin.clear();
-    m_State = State::Manage;
-    m_Title.SetText(THEME->GetString(m_sName, "Title"));
-    RefreshHosts();
-  } else {
-    m_bAuthenticated = false;
-    Cancel(SM_GoToPrevScreen);
-  }
+  m_bAuthenticated = false;
+  m_sPin.clear();
+  m_sNewPin.clear();
+  Cancel(SM_GoToPrevScreen);
   return true;
 }
