@@ -9,18 +9,57 @@
 #include "OptionRowHandler.h"
 #include "RageInputDevice.h"
 #include "RageUtil.h"
-#include "ScreenDimensions.h"
 #include "ScreenManager.h"
-#include "ScreenMiniMenu.h"
 #include "ScreenNetworkPermission.h"
+#include "ScreenPrompt.h"
 #include "ThemeManager.h"
 #include "global.h"
 
 AutoScreenMessage(SM_BackFromNetworkHostActions);
 
 namespace {
-MenuDef hostMenu("ScreenMiniMenuNetworkPermission");
-}
+/* Reuse the prompt's native choices, cursor, and transitions. */
+class ScreenNetworkHostAction : public ScreenPrompt {
+ public:
+  void BeginScreen() override {
+    ScreenPrompt::BeginScreen();
+    const char* labels[] = {"AllowSession", "AlwaysAllow", "Revoke"};
+    for (int i = 0; i < NUM_PromptAnswer; ++i) {
+      m_textAnswer[i].SetText(
+          THEME->GetString("ScreenNetworkPermission", labels[i]));
+    }
+  }
+  bool AllowCallbackInput() override { return false; }
+  bool AllowOverlayInput() const override { return false; }
+  bool Input(const InputEventPlus& input) override {
+    if (input.type == IET_FIRST_PRESS &&
+        input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+      return MenuBack(input);
+    }
+    return ScreenPrompt::Input(input);
+  }
+
+ protected:
+  bool MenuUp(const InputEventPlus& input) override {
+    return ScreenPrompt::MenuLeft(input);
+  }
+  bool MenuDown(const InputEventPlus& input) override {
+    return ScreenPrompt::MenuRight(input);
+  }
+  void End(bool cancelled) override {
+    s_LastAnswer = m_Answer;
+    s_bCancelledLast = cancelled;
+    m_smSendOnPop = SM_BackFromNetworkHostActions;
+    if (cancelled) {
+      Cancel(SM_GoToNextScreen);
+    } else {
+      SCREENMAN->PlayStartSound();
+      StartTransitioningScreen(SM_GoToNextScreen);
+    }
+  }
+};
+REGISTER_SCREEN_CLASS(ScreenNetworkHostAction);
+}  // namespace
 
 REGISTER_SCREEN_CLASS(ScreenOptionsNetworkPermissions);
 
@@ -128,20 +167,10 @@ void ScreenOptionsNetworkPermissions::ProcessMenuStart(
   }
   if (row < hosts) {
     m_sSelectedHost = m_vHosts[row];
-    hostMenu.rows.clear();
-    const char* actions[] = {"AllowSession", "AlwaysAllow", "Revoke"};
-    for (int i = 0; i < 3; ++i) {
-      const bool enabled =
-          i == 2 || (NETWORK->httpEnabled.Get() &&
-                     m_sSelectedHost.find('*') == std::string::npos);
-      hostMenu.rows.push_back(MenuRowDef(
-          i, THEME->GetString("ScreenNetworkPermission", actions[i]), enabled,
-          EditMode_Home, false, false, 0, ""));
-    }
+    ScreenPrompt::SetPromptSettings(
+        m_sSelectedHost, PROMPT_YES_NO_CANCEL, ANSWER_YES);
     m_bHostMenuOpen = true;
-    ScreenMiniMenu::MiniMenu(
-        &hostMenu, SM_BackFromNetworkHostActions, SM_BackFromNetworkHostActions,
-        SCREEN_CENTER_X, SCREEN_CENTER_Y);
+    SCREENMAN->AddNewScreenToTop("ScreenNetworkHostAction");
   } else if (row == hosts) {
     m_bChangePin = true;
     Cancel(SM_GoToPrevScreen);
@@ -172,8 +201,8 @@ void ScreenOptionsNetworkPermissions::HandleScreenMessage(
       return;
     }
     m_bHostMenuOpen = false;
-    if (!ScreenMiniMenu::s_bCancelled) {
-      const int action = ScreenMiniMenu::s_iLastRowCode;
+    if (!ScreenPrompt::s_bCancelledLast) {
+      const int action = ScreenPrompt::s_LastAnswer;
       if (action == 2) {
         NETWORK->RevokePermission(m_sSelectedHost);
       } else if (action == 0 || action == 1) {
