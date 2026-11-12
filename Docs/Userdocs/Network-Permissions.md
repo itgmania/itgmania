@@ -6,6 +6,7 @@ themes, modules, and charts can contact.
 On the first visit, create a six-digit operator PIN and enter it again to
 confirm. Later visits require the PIN. Use a keyboard, or move around the
 numeric keypad with the menu buttons and press Start to select a key.
+After six digits, the keypad selects **Done**; press Start to submit.
 Authentication ends when leaving the screen.
 
 Unknown hosts are blocked without interrupting play. The screen lists up to
@@ -35,3 +36,5 @@ in Preferences.ini to repeat setup. Protect access to the game's files.
 Themes with a custom operator menu can add a gamecommand row targeting
 `ScreenNetworkPermission`. Its native actors are positioned and styled by
 the screen's metrics. PIN verification and host changes remain in the engine.
+Underlays receive `PinEntry` and `Manage` commands to change their appearance
+without receiving the PIN. Keys use `GainFocus` and `LoseFocus` commands.

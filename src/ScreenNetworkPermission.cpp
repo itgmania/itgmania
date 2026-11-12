@@ -1,16 +1,113 @@
 #include "ScreenNetworkPermission.h"
 
+#include <mbedtls/pkcs5.h>
+
 #include <algorithm>
+#include <cstdint>
 #include <set>
+#include <vector>
 
 #include "ActorUtil.h"
+#include "CryptManager.h"
 #include "InputEventPlus.h"
 #include "NetworkManager.h"
-#include "OperatorPin.h"
+#include "Preference.h"
+#include "PrefsManager.h"
 #include "RageInputDevice.h"
+#include "RageTimer.h"
 #include "RageUtil.h"
 #include "ScreenManager.h"
 #include "ThemeManager.h"
+#include "global.h"
+
+namespace {
+/* Do not expose the password verifier through PREFSMAN:GetPreference. */
+class PinPreference : public Preference<std::string> {
+ public:
+  PinPreference()
+      : Preference<std::string>(
+            "OperatorPinHash", "", nullptr, PreferenceType::Immutable) {}
+  void PushValue(lua_State* L) const override { lua_pushnil(L); }
+};
+
+PinPreference pinHash;
+int failedAttempts = 0;
+double nextAttempt = 0;
+constexpr int pinLength = 6;
+constexpr int iterations = 600000;
+
+bool IsValid(const std::string& pin) {
+  return pin.size() == pinLength &&
+         pin.find_first_not_of("0123456789") == std::string::npos;
+}
+
+std::string Hash(const std::string& pin, const std::string& salt) {
+  unsigned char output[32];
+  if (mbedtls_pkcs5_pbkdf2_hmac_ext(
+          MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(pin.data()),
+          pin.size(), reinterpret_cast<const unsigned char*>(salt.data()),
+          salt.size(), static_cast<unsigned int>(iterations),
+          static_cast<std::uint32_t>(sizeof(output)), output) != 0) {
+    return "";
+  }
+  return BinaryToHex(output, sizeof(output));
+}
+
+namespace OperatorPin {
+bool IsConfigured() { return !pinHash.Get().empty(); }
+
+bool CanAttempt() { return RageTimer::GetTimeSinceStart() >= nextAttempt; }
+
+bool Check(const std::string& pin) {
+  if (!CanAttempt()) {
+    return false;
+  }
+  std::vector<std::string> parts;
+  split(pinHash.Get(), ":", parts);
+  bool matches = false;
+  if (IsValid(pin) && parts.size() == 4 && parts[0] == "pbkdf2-sha256" &&
+      parts[1] == std::to_string(iterations) && parts[2].size() == 32 &&
+      parts[3].size() == 64) {
+    const std::string actual = Hash(pin, parts[2]);
+    if (actual.size() == parts[3].size()) {
+      unsigned int difference = 0;
+      for (size_t i = 0; i < actual.size(); ++i) {
+        difference |= static_cast<unsigned char>(actual[i]) ^
+                      static_cast<unsigned char>(parts[3][i]);
+      }
+      matches = difference == 0;
+    }
+  }
+  if (matches) {
+    failedAttempts = 0;
+    nextAttempt = 0;
+  } else {
+    failedAttempts = std::min(failedAttempts + 1, 5);
+    nextAttempt = RageTimer::GetTimeSinceStart() + (1 << failedAttempts);
+  }
+  return matches;
+}
+
+bool Set(const std::string& pin) {
+  if (!IsValid(pin)) {
+    return false;
+  }
+  unsigned char random[16];
+  CryptManager::GetRandomBytes(random, sizeof(random));
+  const std::string salt = BinaryToHex(random, sizeof(random));
+  const std::string hash = Hash(pin, salt);
+  if (hash.empty()) {
+    return false;
+  }
+  pinHash.Set(
+      "pbkdf2-sha256:" + std::to_string(iterations) + ":" + salt + ":" + hash);
+  PREFSMAN->SavePrefsToDisk();
+  failedAttempts = 0;
+  nextAttempt = 0;
+  return true;
+}
+}  // namespace OperatorPin
+}  // namespace
 
 REGISTER_SCREEN_CLASS(ScreenNetworkPermission);
 
@@ -134,6 +231,9 @@ void ScreenNetworkPermission::RefreshHosts() {
 
 void ScreenNetworkPermission::RefreshDisplay() {
   const bool pin = m_State != State::Manage;
+  if (m_sprUnderlay.IsLoaded()) {
+    m_sprUnderlay->PlayCommand(pin ? "PinEntry" : "Manage");
+  }
   m_Pin.SetVisible(pin);
   m_Keypad.SetVisible(pin);
   m_Hosts.SetVisible(!pin);
@@ -146,6 +246,7 @@ void ScreenNetworkPermission::RefreshDisplay() {
                           : i == 10 ? "0"
                                     : THEME->GetString(m_sName, "Done");
       m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
+      m_Keys[i].PlayCommand(i == m_iKey ? "GainFocus" : "LoseFocus");
     }
     return;
   }
@@ -207,6 +308,9 @@ void ScreenNetworkPermission::Select() {
       }
     } else if (m_sPin.size() < 6) {
       m_sPin += m_iKey == 10 ? '0' : static_cast<char>('1' + m_iKey);
+      if (m_sPin.size() == 6) {
+        m_iKey = 11;
+      }
     }
     RefreshDisplay();
     return;
@@ -251,6 +355,9 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
       if (digit >= 0) {
         if (m_sPin.size() < 6) {
           m_sPin += static_cast<char>('0' + digit);
+          if (m_sPin.size() == 6) {
+            m_iKey = 11;
+          }
         }
         RefreshDisplay();
         return true;
@@ -263,7 +370,7 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
         return true;
       }
       if (key == KEY_ENTER || key == KEY_KP_ENTER) {
-        SubmitPin();
+        Select();
         return true;
       }
     }
