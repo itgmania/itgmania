@@ -2,10 +2,12 @@
 #define SCREEN_NETWORK_PERMISSION_H
 
 #include <string>
-#include <vector>
 
 #include "BitmapText.h"
 #include "ScreenWithMenuElements.h"
+
+AutoScreenMessage(SM_ChangeOperatorPin);
+AutoScreenMessage(SM_CloseNetworkPermissions);
 
 /* Operator-only host management. Authentication lasts for this screen visit. */
 class ScreenNetworkPermission : public ScreenWithMenuElements {
@@ -13,6 +15,7 @@ class ScreenNetworkPermission : public ScreenWithMenuElements {
   void Init() override;
   void BeginScreen() override;
   void EndScreen() override;
+  void HandleScreenMessage(const ScreenMessage SM) override;
   bool Input(const InputEventPlus& input) override;
   bool AllowCallbackInput() override { return false; }
   bool AllowOverlayInput() const override { return false; }
@@ -26,10 +29,10 @@ class ScreenNetworkPermission : public ScreenWithMenuElements {
   bool MenuBack(const InputEventPlus& input) override;
 
  private:
+  friend class ScreenOptionsNetworkPermissions;
   enum class State { EnterPin, CreatePin, ConfirmPin, Manage };
   void ShowPin(State state);
   void SubmitPin();
-  void RefreshHosts();
   void RefreshDisplay();
   void Move(int direction);
   void Select();
@@ -38,14 +41,9 @@ class ScreenNetworkPermission : public ScreenWithMenuElements {
   bool m_bAuthenticated = false;
   std::string m_sPin;
   std::string m_sNewPin;
-  std::vector<std::string> m_vHosts;
-  int m_iRow = 0;
-  int m_iAction = 0;
   int m_iKey = 0;
   BitmapText m_Title;
   BitmapText m_Status;
-  BitmapText m_Hosts;
-  BitmapText m_Actions;
   BitmapText m_Pin;
   ActorFrame m_Keypad;
   BitmapText m_Keys[12];

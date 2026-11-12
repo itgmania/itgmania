@@ -211,6 +211,7 @@ class NetworkManager {
 
  private:
   friend class ScreenNetworkPermission;
+  friend class ScreenOptionsNetworkPermissions;
 
   void RequestPermission(
       const std::string& url, std::function<void(bool)> onDecision,

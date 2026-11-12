@@ -113,9 +113,9 @@ REGISTER_SCREEN_CLASS(ScreenNetworkPermission);
 
 void ScreenNetworkPermission::Init() {
   ScreenWithMenuElements::Init();
-  const char* names[] = {"Title", "Status", "Hosts", "Actions", "Pin"};
-  BitmapText* texts[] = {&m_Title, &m_Status, &m_Hosts, &m_Actions, &m_Pin};
-  for (int i = 0; i < 5; ++i) {
+  const char* names[] = {"Title", "Status", "Pin"};
+  BitmapText* texts[] = {&m_Title, &m_Status, &m_Pin};
+  for (int i = 0; i < 3; ++i) {
     texts[i]->LoadFromFont(THEME->GetPathF(m_sName, "answer"));
     texts[i]->SetName(names[i]);
     ActorUtil::LoadAllCommandsAndSetXY(*texts[i], m_sName);
@@ -202,139 +202,61 @@ void ScreenNetworkPermission::SubmitPin() {
   m_sNewPin.clear();
   m_bAuthenticated = true;
   m_State = State::Manage;
-  m_Title.SetText(THEME->GetString(m_sName, "Title"));
-  RefreshHosts();
+  SetVisible(false);
+  SCREENMAN->AddNewScreenToTop("ScreenOptionsNetworkPermissions");
 }
 
-void ScreenNetworkPermission::RefreshHosts() {
-  if (!m_bAuthenticated) {
+void ScreenNetworkPermission::HandleScreenMessage(const ScreenMessage SM) {
+  if (SM == SM_ChangeOperatorPin && m_bAuthenticated) {
+    SetVisible(true);
+    ShowPin(State::CreatePin);
     return;
   }
-  std::set<std::string> hosts = NETWORK->blockedHosts;
-  hosts.insert(
-      NETWORK->sessionAllowedHosts.begin(), NETWORK->sessionAllowedHosts.end());
-  std::vector<std::string> saved;
-  split(NETWORK->httpAllowHosts.Get(), ",", saved);
-  for (std::string host : saved) {
-    MakeLower(host);
-    if (!host.empty()) {
-      hosts.insert(host);
-    }
+  if (SM == SM_CloseNetworkPermissions) {
+    m_bAuthenticated = false;
+    Cancel(SM_GoToPrevScreen);
+    return;
   }
-  m_vHosts.assign(hosts.begin(), hosts.end());
-  m_iRow = std::clamp(m_iRow, 0, static_cast<int>(m_vHosts.size()) + 2);
-  m_Status.SetText(THEME->GetString(
-      m_sName,
-      NETWORK->httpEnabled.Get() ? "Instructions" : "NetworkDisabled"));
-  RefreshDisplay();
+  ScreenWithMenuElements::HandleScreenMessage(SM);
 }
 
 void ScreenNetworkPermission::RefreshDisplay() {
-  const bool pin = m_State != State::Manage;
   if (m_sprUnderlay.IsLoaded()) {
-    m_sprUnderlay->PlayCommand(pin ? "PinEntry" : "Manage");
+    m_sprUnderlay->PlayCommand("PinEntry");
   }
-  m_Pin.SetVisible(pin);
-  m_Keypad.SetVisible(pin);
-  m_Hosts.SetVisible(!pin);
-  m_Actions.SetVisible(!pin);
-  if (pin) {
-    m_Pin.SetText(std::string(m_sPin.size(), '*'));
-    for (int i = 0; i < 12; ++i) {
-      std::string label = i < 9     ? std::to_string(i + 1)
-                          : i == 9  ? THEME->GetString(m_sName, "Back")
-                          : i == 10 ? "0"
-                                    : THEME->GetString(m_sName, "Done");
-      m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
-      m_Keys[i].PlayCommand(i == m_iKey ? "GainFocus" : "LoseFocus");
-    }
-    return;
+  m_Pin.SetText(std::string(m_sPin.size(), '*'));
+  for (int i = 0; i < 12; ++i) {
+    std::string label = i < 9     ? std::to_string(i + 1)
+                        : i == 9  ? THEME->GetString(m_sName, "Back")
+                        : i == 10 ? "0"
+                                  : THEME->GetString(m_sName, "Done");
+    m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
+    m_Keys[i].PlayCommand(i == m_iKey ? "GainFocus" : "LoseFocus");
   }
-  if (!m_bAuthenticated) {
-    return;
-  }
-  std::vector<std::string> saved;
-  std::string allowed = NETWORK->httpAllowHosts.Get();
-  MakeLower(allowed);
-  split(allowed, ",", saved);
-  std::vector<std::string> rows;
-  for (const std::string& host : m_vHosts) {
-    const char* status =
-        std::find(saved.begin(), saved.end(), host) != saved.end()
-            ? "AllowedAlways"
-        : NETWORK->sessionAllowedHosts.count(host) != 0 ? "AllowedSession"
-                                                        : "Blocked";
-    rows.push_back(host + " (" + THEME->GetString(m_sName, status) + ")");
-  }
-  rows.push_back(THEME->GetString(m_sName, "ChangePin"));
-  rows.push_back(THEME->GetString(m_sName, "ClearBlocked"));
-  rows.push_back(THEME->GetString(m_sName, "Back"));
-  const int first =
-      std::clamp(m_iRow - 4, 0, std::max(0, static_cast<int>(rows.size()) - 9));
-  std::string display;
-  for (int i = first; i < std::min(first + 9, static_cast<int>(rows.size()));
-       ++i) {
-    display += (i == m_iRow ? "> " : "  ") + rows[i] + "\n";
-  }
-  m_Hosts.SetText(display);
-  std::string actions;
-  if (m_iRow < static_cast<int>(m_vHosts.size())) {
-    const char* labels[] = {"AllowSession", "AlwaysAllow", "Revoke"};
-    for (int i = 0; i < 3; ++i) {
-      std::string label = THEME->GetString(m_sName, labels[i]);
-      actions += (i == m_iAction ? "[" + label + "]" : label) + "   ";
-    }
-  }
-  m_Actions.SetText(actions);
 }
 
 void ScreenNetworkPermission::Move(int direction) {
-  if (m_State == State::Manage) {
-    m_iRow = std::clamp(
-        m_iRow + direction, 0, static_cast<int>(m_vHosts.size()) + 2);
-  } else {
-    m_iKey = (m_iKey + direction + 12) % 12;
-  }
+  m_iKey = (m_iKey + direction + 12) % 12;
   RefreshDisplay();
 }
 
 void ScreenNetworkPermission::Select() {
-  if (m_State != State::Manage) {
-    if (m_iKey == 11) {
-      SubmitPin();
-    } else if (m_iKey == 9) {
-      m_bAuthenticated = false;
-      Cancel(SM_GoToPrevScreen);
-    } else if (m_sPin.size() < 6) {
-      m_sPin += m_iKey == 10 ? '0' : static_cast<char>('1' + m_iKey);
-      if (m_sPin.size() == 6) {
-        m_iKey = 11;
-      }
-    }
-    RefreshDisplay();
+  if (m_iKey == 11) {
+    SubmitPin();
     return;
   }
-  if (!m_bAuthenticated) {
-    return;
-  }
-  const int hosts = static_cast<int>(m_vHosts.size());
-  if (m_iRow < hosts) {
-    const std::string host = m_vHosts[m_iRow];
-    if (m_iAction == 2) {
-      NETWORK->RevokePermission(host);
-    } else {
-      NETWORK->GrantPermission(host, m_iAction == 1);
-    }
-    RefreshHosts();
-  } else if (m_iRow == hosts) {
-    ShowPin(State::CreatePin);
-  } else if (m_iRow == hosts + 1) {
-    NETWORK->blockedHosts.clear();
-    RefreshHosts();
-  } else {
+  if (m_iKey == 9) {
     m_bAuthenticated = false;
-    StartTransitioningScreen(SM_GoToNextScreen);
+    Cancel(SM_GoToPrevScreen);
+    return;
   }
+  if (m_sPin.size() < 6) {
+    m_sPin += m_iKey == 10 ? '0' : static_cast<char>('1' + m_iKey);
+    if (m_sPin.size() == 6) {
+      m_iKey = 11;
+    }
+  }
+  RefreshDisplay();
 }
 
 bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
@@ -390,32 +312,22 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
 }
 
 bool ScreenNetworkPermission::MenuUp(const InputEventPlus& input) {
-  Move(m_State == State::Manage ? -1 : -3);
+  Move(-3);
   return true;
 }
 
 bool ScreenNetworkPermission::MenuDown(const InputEventPlus& input) {
-  Move(m_State == State::Manage ? 1 : 3);
+  Move(3);
   return true;
 }
 
 bool ScreenNetworkPermission::MenuLeft(const InputEventPlus& input) {
-  if (m_State == State::Manage) {
-    m_iAction = (m_iAction + 2) % 3;
-    RefreshDisplay();
-  } else {
-    Move(-1);
-  }
+  Move(-1);
   return true;
 }
 
 bool ScreenNetworkPermission::MenuRight(const InputEventPlus& input) {
-  if (m_State == State::Manage) {
-    m_iAction = (m_iAction + 1) % 3;
-    RefreshDisplay();
-  } else {
-    Move(1);
-  }
+  Move(1);
   return true;
 }
 

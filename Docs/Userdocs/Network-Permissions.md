@@ -14,7 +14,8 @@ Authentication ends when leaving the screen.
 
 Unknown hosts are blocked without interrupting play. The screen lists up to
 64 blocked hostnames from this game session, along with existing approvals.
-Select a host with Up/Down, choose an action with Left/Right, and press Start:
+Each host has its current status beside its name. Select a host with the
+menu buttons and press Start to open its action menu:
 
 - **Allow this session** permits connections until the game exits.
 - **Always allow** adds the exact hostname to `HttpAllowHosts` in Preferences.ini.
@@ -39,5 +40,7 @@ in Preferences.ini to repeat setup. Protect access to the game's files.
 Themes with a custom operator menu can add a gamecommand row targeting
 `ScreenNetworkPermission`. Its native actors are positioned and styled by
 the screen's metrics. PIN verification and host changes remain in the engine.
-Underlays receive `PinEntry` and `Manage` commands to change their appearance
-without receiving the PIN. Keys use `GainFocus` and `LoseFocus` commands.
+After authentication, `ScreenOptionsNetworkPermissions` displays the host
+list using normal options rows and opens a context menu for host actions.
+The PIN underlay receives `PinEntry` without receiving the PIN. Keys use
+`GainFocus` and `LoseFocus` commands.
