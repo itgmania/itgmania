@@ -212,23 +212,15 @@ class NetworkManager {
  private:
   friend class ScreenNetworkPermission;
 
-  /* Requests wait here for a decision without opening a connection. */
-  struct PendingPermission {
-    std::string host;
-    std::function<void(bool)> onDecision;
-    std::function<bool()> isCancelled;
-  };
-
   void RequestPermission(
       const std::string& url, std::function<void(bool)> onDecision,
       std::function<bool()> isCancelled);
-  void ShowPermissionPrompt();
-  void ResolvePermission(const std::string& host, bool allow, bool remember);
+  void GrantPermission(const std::string& host, bool remember);
+  void RevokePermission(const std::string& host);
 
-  std::vector<PendingPermission> pendingPermissions;
+  /* Only hostnames are retained; blocked requests finish immediately. */
+  std::set<std::string> blockedHosts;
   std::set<std::string> sessionAllowedHosts;
-  std::set<std::string> sessionDeniedHosts;
-  std::string permissionHost;
 
   void RunWebSocketWorker();
   void StopWorkers();

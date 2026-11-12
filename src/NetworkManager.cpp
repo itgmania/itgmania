@@ -27,9 +27,6 @@
 #include "RageLog.h"
 #include "RageTimer.h"
 #include "RageUtil.h"
-#include "ScreenManager.h"
-#include "ScreenPrompt.h"
-#include "ScreenTextEntry.h"
 #include "SpecialFiles.h"
 #include "StdString.h"
 #include "ixwebsocket/IXHttp.h"
@@ -378,7 +375,6 @@ void NetworkManager::Update() {
       break;
     }
   }
-  ShowPermissionPrompt();
 }
 
 void NetworkManager::RequestPermission(
@@ -394,75 +390,55 @@ void NetworkManager::RequestPermission(
       return;
     }
     std::string host;
-    if (!http_enabled_.Get() || !GetNetworkHost(url, host) ||
-        sessionDeniedHosts.count(host) != 0) {
-      onDecision(false);
-      return;
+    if (http_enabled_.Get() && GetNetworkHost(url, host) && host.size() <= 253 &&
+        blockedHosts.size() < 64) {
+      blockedHosts.insert(host);
     }
-    pendingPermissions.push_back({host, onDecision, isCancelled});
+    onDecision(false);
   });
 }
 
-void NetworkManager::ShowPermissionPrompt() {
-  if (!permissionHost.empty()) {
+void NetworkManager::GrantPermission(const std::string& host, bool remember) {
+  std::string parsedHost;
+  const std::string authority =
+      host.find(':') == std::string::npos ? host : "[" + host + "]";
+  if (!http_enabled_.Get() ||
+      !GetNetworkHost("https://" + authority, parsedHost) ||
+      parsedHost != host) {
     return;
   }
-  std::vector<PendingPermission> requests;
-  requests.swap(pendingPermissions);
-  for (const PendingPermission& request : requests) {
-    if (request.isCancelled() || !http_enabled_.Get()) {
-      request.onDecision(false);
-    } else {
-      pendingPermissions.push_back(request);
-    }
-  }
-  if (pendingPermissions.empty() || SCREENMAN == nullptr) {
-    return;
-  }
-  Screen* screen = SCREENMAN->GetTopScreen();
-  ScreenWithMenuElements* menu = dynamic_cast<ScreenWithMenuElements*>(screen);
-  if (screen == nullptr || (menu != nullptr && menu->IsTransitioning()) ||
-      dynamic_cast<ScreenPrompt*>(screen) != nullptr ||
-      dynamic_cast<ScreenTextEntry*>(screen) != nullptr) {
-    return;
-  }
-  permissionHost = pendingPermissions.front().host;
-  SCREENMAN->AddNewScreenToTop("ScreenNetworkPermission");
-}
-
-void NetworkManager::ResolvePermission(
-    const std::string& host, bool allow, bool remember) {
-  if (host.empty() || host != permissionHost) {
-    return;
-  }
-  permissionHost.clear();
-  const bool hasRequests = std::any_of(
-      pendingPermissions.begin(), pendingPermissions.end(),
-      [&host](const PendingPermission& request) {
-        return request.host == host && !request.isCancelled();
-      });
-  allow = allow && http_enabled_.Get() && hasRequests;
-  if (allow) {
-    sessionAllowedHosts.insert(host);
-    if (remember) {
-      std::string hosts = http_allow_hosts_.Get();
-      if (!hosts.empty()) {
-        hosts += ",";
+  sessionAllowedHosts.insert(host);
+  blockedHosts.erase(host);
+  if (remember) {
+    std::vector<std::string> hosts;
+    std::string allowed = http_allow_hosts_.Get();
+    split(allowed, ",", hosts);
+    if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) {
+      if (!allowed.empty()) {
+        allowed += ",";
       }
-      http_allow_hosts_.Set(hosts + host);
+      http_allow_hosts_.Set(allowed + host);
       PREFSMAN->SavePrefsToDisk();
     }
-  } else if (hasRequests) {
-    sessionDeniedHosts.insert(host);
   }
-  std::vector<PendingPermission> requests;
-  requests.swap(pendingPermissions);
-  for (const PendingPermission& request : requests) {
-    if (request.host == host) {
-      request.onDecision(allow && !request.isCancelled());
-    } else {
-      pendingPermissions.push_back(request);
-    }
+}
+
+void NetworkManager::RevokePermission(const std::string& host) {
+  sessionAllowedHosts.erase(host);
+  std::vector<std::string> hosts;
+  split(http_allow_hosts_.Get(), ",", hosts);
+  hosts.erase(
+      std::remove_if(
+          hosts.begin(), hosts.end(),
+          [&host](std::string allowed) {
+            MakeLower(allowed);
+            return allowed == host;
+          }),
+      hosts.end());
+  http_allow_hosts_.Set(join(",", hosts));
+  PREFSMAN->SavePrefsToDisk();
+  if (blockedHosts.size() < 64 && host.find('*') == std::string::npos) {
+    blockedHosts.insert(host);
   }
 }
 
