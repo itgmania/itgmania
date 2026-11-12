@@ -1455,8 +1455,15 @@ bool SongID::IsValid() const { return ToSong() != nullptr; }
 namespace {
 int GetPlayableSteps(lua_State* L) {
   const Song* song = Luna<Song>::check(L, 1, true);
+  bool ignore_pinned = lua_toboolean(L, 2) != 0;
   std::vector<Steps*> steps;
-  SongUtil::GetPlayableSteps(song, steps);
+  if (!ignore_pinned && GAMESTATE != nullptr &&
+      GAMESTATE->sort_order_ == SORT_PREFERRED && GAMESTATE->HasPinnedSteps() &&
+      song == GAMESTATE->cur_song_) {
+    steps = GAMESTATE->pinned_steps_;
+  } else {
+    SongUtil::GetPlayableSteps(song, steps);
+  }
   LuaHelpers::CreateTableFromArray<Steps*>(steps, L);
   return 1;
 }

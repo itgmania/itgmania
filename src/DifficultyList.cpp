@@ -283,7 +283,12 @@ void StepsDisplayList::SetFromGameState() {
     }
   } else {
     std::vector<Steps*> steps;
-    SongUtil::GetPlayableSteps(song, steps);
+    if (GAMESTATE->sort_order_ == SORT_PREFERRED &&
+        GAMESTATE->HasPinnedSteps() && song == GAMESTATE->cur_song_) {
+      steps = GAMESTATE->pinned_steps_;
+    } else {
+      SongUtil::GetPlayableSteps(song, steps);
+    }
     // Should match the sort in ScreenSelectMusic::AfterMusicChange.
 
     rows_.resize(steps.size());
