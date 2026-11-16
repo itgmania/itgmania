@@ -32,6 +32,9 @@ class ScreenNetworkHostAction : public ScreenPrompt {
   bool AllowCallbackInput() override { return false; }
   bool AllowOverlayInput() const override { return false; }
   bool Input(const InputEventPlus& input) override {
+    if (IsTransitioning()) {
+      return false;
+    }
     if (input.type == IET_FIRST_PRESS &&
         input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
       return MenuBack(input);
@@ -104,7 +107,7 @@ void ScreenOptionsNetworkPermissions::BeginScreen() {
   ScreenOptions::BeginScreen();
 }
 
-void ScreenOptionsNetworkPermissions::LoadHosts() {
+void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
   std::set<std::string> hosts = NETWORK->blockedHosts;
   hosts.insert(
       NETWORK->sessionAllowedHosts.begin(), NETWORK->sessionAllowedHosts.end());
@@ -153,6 +156,14 @@ void ScreenOptionsNetworkPermissions::LoadHosts() {
     handlers.push_back(handler);
   }
   InitMenu(handlers);
+  if (restart) {
+    RestartOptions();
+    /* InitMenu runs RowInitCommand, which can hide newly created rows. */
+    for (OptionRow* row : m_pRows) {
+      row->RunCommands(THEME->GetMetricA(m_sName, "RowOnCommand"));
+    }
+    m_frameContainer.SortByDrawOrder();
+  }
 }
 
 void ScreenOptionsNetworkPermissions::ProcessMenuStart(
@@ -176,8 +187,7 @@ void ScreenOptionsNetworkPermissions::ProcessMenuStart(
     Cancel(SM_GoToPrevScreen);
   } else if (row == hosts + 1) {
     NETWORK->blockedHosts.clear();
-    LoadHosts();
-    RestartOptions();
+    LoadHosts(true);
     MoveRowAbsolute(PLAYER_1, static_cast<int>(m_vHosts.size()) + 1);
   } else {
     Cancel(SM_GoToPrevScreen);
@@ -211,8 +221,7 @@ void ScreenOptionsNetworkPermissions::HandleScreenMessage(
     }
     const std::string selected = m_sSelectedHost;
     m_sSelectedHost.clear();
-    LoadHosts();
-    RestartOptions();
+    LoadHosts(true);
     const std::vector<std::string>::const_iterator found =
         std::find(m_vHosts.begin(), m_vHosts.end(), selected);
     if (found != m_vHosts.end()) {

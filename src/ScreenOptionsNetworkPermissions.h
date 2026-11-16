@@ -8,7 +8,7 @@
 
 class ScreenNetworkPermission;
 
-/* Uses the normal options rows and context menu for operator host approvals. */
+/* Uses the normal options rows and prompt for operator host approvals. */
 class ScreenOptionsNetworkPermissions : public ScreenOptions {
  public:
   void Init() override;
@@ -26,7 +26,7 @@ class ScreenOptionsNetworkPermissions : public ScreenOptions {
   void ProcessMenuStart(const InputEventPlus& input) override;
 
  private:
-  void LoadHosts();
+  void LoadHosts(bool restart = false);
   bool IsAuthenticated() const;
   ScreenNetworkPermission* m_pPermissionScreen = nullptr;
   std::vector<std::string> m_vHosts;

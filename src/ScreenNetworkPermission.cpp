@@ -139,6 +139,7 @@ void ScreenNetworkPermission::Init() {
 }
 
 void ScreenNetworkPermission::BeginScreen() {
+  SetVisible(true);
   ScreenWithMenuElements::BeginScreen();
   m_bAuthenticated = false;
   ShowPin(OperatorPin::IsConfigured() ? State::EnterPin : State::CreatePin);
