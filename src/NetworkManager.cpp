@@ -409,17 +409,23 @@ void NetworkManager::GrantPermission(const std::string& host, bool remember) {
   }
   sessionAllowedHosts.insert(host);
   blockedHosts.erase(host);
+  std::vector<std::string> hosts;
+  split(http_allow_hosts_.Get(), ",", hosts);
+  hosts.erase(
+      std::remove_if(
+          hosts.begin(), hosts.end(),
+          [&host](std::string allowed) {
+            MakeLower(allowed);
+            return allowed == host;
+          }),
+      hosts.end());
   if (remember) {
-    std::vector<std::string> hosts;
-    std::string allowed = http_allow_hosts_.Get();
-    split(allowed, ",", hosts);
-    if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) {
-      if (!allowed.empty()) {
-        allowed += ",";
-      }
-      http_allow_hosts_.Set(allowed + host);
-      PREFSMAN->SavePrefsToDisk();
-    }
+    hosts.push_back(host);
+  }
+  const std::string allowed = join(",", hosts);
+  if (allowed != http_allow_hosts_.Get()) {
+    http_allow_hosts_.Set(allowed);
+    PREFSMAN->SavePrefsToDisk();
   }
 }
 
