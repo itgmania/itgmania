@@ -1,9 +1,6 @@
 #include "ScreenNetworkPermission.h"
 
-#include <mbedtls/pkcs5.h>
-
 #include <algorithm>
-#include <cstdint>
 #include <set>
 #include <vector>
 
@@ -34,7 +31,6 @@ PinPreference pinHash;
 int failedAttempts = 0;
 double nextAttempt = 0;
 constexpr int pinLength = 6;
-constexpr int iterations = 600000;
 
 bool IsValid(const std::string& pin) {
   return pin.size() == pinLength &&
@@ -42,15 +38,7 @@ bool IsValid(const std::string& pin) {
 }
 
 std::string Hash(const std::string& pin, const std::string& salt) {
-  unsigned char output[32];
-  if (mbedtls_pkcs5_pbkdf2_hmac_ext(
-          MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(pin.data()),
-          pin.size(), reinterpret_cast<const unsigned char*>(salt.data()),
-          salt.size(), static_cast<unsigned int>(iterations),
-          static_cast<std::uint32_t>(sizeof(output)), output) != 0) {
-    return "";
-  }
-  return BinaryToHex(output, sizeof(output));
+  return BinaryToHex(CryptManager::GetSHA256ForString(salt + pin));
 }
 
 namespace OperatorPin {
@@ -65,15 +53,14 @@ bool Check(const std::string& pin) {
   std::vector<std::string> parts;
   split(pinHash.Get(), ":", parts);
   bool matches = false;
-  if (IsValid(pin) && parts.size() == 4 && parts[0] == "pbkdf2-sha256" &&
-      parts[1] == std::to_string(iterations) && parts[2].size() == 32 &&
-      parts[3].size() == 64) {
-    const std::string actual = Hash(pin, parts[2]);
-    if (actual.size() == parts[3].size()) {
+  if (IsValid(pin) && parts.size() == 3 && parts[0] == "sha256" &&
+      parts[1].size() == 32 && parts[2].size() == 64) {
+    const std::string actual = Hash(pin, parts[1]);
+    if (actual.size() == parts[2].size()) {
       unsigned int difference = 0;
       for (size_t i = 0; i < actual.size(); ++i) {
         difference |= static_cast<unsigned char>(actual[i]) ^
-                      static_cast<unsigned char>(parts[3][i]);
+                      static_cast<unsigned char>(parts[2][i]);
       }
       matches = difference == 0;
     }
@@ -99,8 +86,7 @@ bool Set(const std::string& pin) {
   if (hash.empty()) {
     return false;
   }
-  pinHash.Set(
-      "pbkdf2-sha256:" + std::to_string(iterations) + ":" + salt + ":" + hash);
+  pinHash.Set("sha256:" + salt + ":" + hash);
   PREFSMAN->SavePrefsToDisk();
   failedAttempts = 0;
   nextAttempt = 0;

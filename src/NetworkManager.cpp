@@ -399,12 +399,14 @@ void NetworkManager::RequestPermission(
 }
 
 void NetworkManager::GrantPermission(const std::string& host, bool remember) {
+  const std::string hostname =
+      host.substr(0, 2) == "*." ? host.substr(2) : host;
   std::string parsedHost;
   const std::string authority =
-      host.find(':') == std::string::npos ? host : "[" + host + "]";
+      hostname.find(':') == std::string::npos ? hostname : "[" + hostname + "]";
   if (!http_enabled_.Get() ||
       !GetNetworkHost("https://" + authority, parsedHost) ||
-      parsedHost != host) {
+      parsedHost != hostname) {
     return;
   }
   sessionAllowedHosts.insert(host);
@@ -443,9 +445,11 @@ void NetworkManager::RevokePermission(const std::string& host) {
       hosts.end());
   http_allow_hosts_.Set(join(",", hosts));
   PREFSMAN->SavePrefsToDisk();
-  if (blockedHosts.size() < 64 && host.find('*') == std::string::npos) {
-    blockedHosts.insert(host);
+  /* Keep explicitly revoked entries visible, including wildcard rules. */
+  if (blockedHosts.count(host) == 0 && blockedHosts.size() >= 64) {
+    blockedHosts.erase(blockedHosts.begin());
   }
+  blockedHosts.insert(host);
 }
 
 bool NetworkManager::IsUrlAllowed(const std::string& url) {
@@ -466,6 +470,9 @@ bool NetworkManager::IsUrlAllowed(const std::string& url) {
 
   std::vector<std::string> allowed_hosts;
   split(allowed_hosts_str, ",", allowed_hosts);
+  allowed_hosts.insert(
+      allowed_hosts.end(), sessionAllowedHosts.begin(),
+      sessionAllowedHosts.end());
 
   for (const std::string& allowed_host : allowed_hosts) {
     // subdomain wildcards; ".domain" doesn't match "*.domain", but "a.domain"
