@@ -8,7 +8,7 @@
 #include "ActorFrame.h"
 #include "GameConstantsAndTypes.h"
 #include "PlayerNumber.h"
-#include "StepParityDatastructs.h"
+#include "StepParity.h"
 
 class NoteData;
 class Steps;

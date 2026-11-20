@@ -80,6 +80,10 @@ struct Row {
   std::array<int8_t, NUM_Foot> where_the_feet_are_ = {
       INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN,
       INVALID_COLUMN};
+  // Complete solver pose, including resting feet and ongoing holds.
+  std::array<int8_t, NUM_Foot> pose_columns_ = {
+      INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN,
+      INVALID_COLUMN};
   float second_ = 0.0f;
   float beat_ = 0.0f;
   int note_count_ = 0;

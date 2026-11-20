@@ -11,7 +11,6 @@
 #include "NoteData.h"
 #include "NoteDataUtil.h"
 #include "Sprite.h"
-#include "StepParityGenerator.h"
 #include "Steps.h"
 #include "ThemeManager.h"
 #include "TimingData.h"
@@ -145,33 +144,36 @@ void DancingBot::Load(
     m_Rest[f].release.fill(m_Rest[f].second);
   }
 
-  StepParity::StepParityGenerator generator(layout, &timing);
-  if (generator.analyzeNoteData(*input)) {
+  const std::vector<StepParity::Row> rows =
+      StepParity::Analyze(*layout, *input, timing);
+  std::array<float, StepParity::MAX_COLUMNS> releaseSeconds = {};
+  if (!rows.empty() && std::all_of(
+          rows.begin(), rows.end(),
+          [](const StepParity::Row& row) { return row.note_count_ > 0; })) {
     /* Binary search requires chronological events. Do not invent a dance for
      * timing that the parity solver cannot represent as a forward timeline. */
     if (!std::is_sorted(
-            generator.rows_.begin(), generator.rows_.end(),
+            rows.begin(), rows.end(),
             [](const StepParity::Row& a, const StepParity::Row& b) {
               return a.second_ < b.second_;
             })) {
       SetSecond(m_fSecond);
       return;
     }
-    for (size_t i = 0; i < generator.rows_.size(); ++i) {
-      const StepParity::Row& row = generator.rows_[i];
+    for (const StepParity::Row& row : rows) {
       /* Rows annotate notes only. The chosen graph state also includes feet
        * resting on panels and the heel/toe assignments of ongoing holds. */
-      const StepParity::State& resultState =
-          *generator.nodes_[generator.nodes_for_rows_[i]]->state_;
       for (int c = 0; c < layout->column_count_; ++c) {
-        if ((row.note_mask_ & (1 << c)) == 0) {
+        if (row.columns_[c] == StepParity::Foot_None) {
           continue;
         }
-        const StepParity::IntermediateNoteData& note = row.notes_[c];
+        const TapNote& note = input->GetTapNote(c, BeatToNoteRow(row.beat_));
         const float end =
             note.type_ == TapNoteType_HoldHead
-                ? timing.GetElapsedTimeFromBeat(note.beat_ + note.hold_length_)
+                ? timing.GetElapsedTimeFromBeat(
+                      row.beat_ + NoteRowToBeat(note.duration_))
                 : row.second_;
+        releaseSeconds[c] = end;
         m_Contacts[c].push_back({row.second_, end});
       }
       for (int f = 0; f < 2; ++f) {
@@ -179,8 +181,8 @@ void DancingBot::Load(
             f == 0 ? StepParity::Foot_LeftHeel : StepParity::Foot_RightHeel;
         const int toe = heel + 1;
         const int columns[] = {
-            resultState.where_the_feet_are_[heel],
-            resultState.where_the_feet_are_[toe]};
+            row.pose_columns_[heel],
+            row.pose_columns_[toe]};
         if (columns[0] < 0 && columns[1] < 0) {
           continue;
         }
@@ -195,19 +197,8 @@ void DancingBot::Load(
           if (columns[0] < 0 || columns[1] < 0) {
             pose.points[part].y_ += part == 0 ? 6 : -6;
           }
-          pose.release[part] = row.second_;
-          const StepParity::IntermediateNoteData& hold = row.holds_[c];
-          const StepParity::IntermediateNoteData& note = row.notes_[c];
-          if (hold.type_ == TapNoteType_HoldHead) {
-            pose.release[part] =
-                timing.GetElapsedTimeFromBeat(hold.beat_ + hold.hold_length_);
-          }
-          if (note.type_ == TapNoteType_HoldHead) {
-            pose.release[part] = std::max(
-                pose.release[part],
-                timing.GetElapsedTimeFromBeat(note.beat_ + note.hold_length_));
-          }
-          hit |= (row.note_mask_ & (1 << c)) != 0;
+          pose.release[part] = std::max(row.second_, releaseSeconds[c]);
+          hit |= row.columns_[c] != StepParity::Foot_None;
         }
         if (hit) {
           pose.lastHit = row.second_;
@@ -313,7 +304,7 @@ void DancingBot::SetSecond(float second) {
     footprint->SetHeight(height * (1 - 0.2f * stepAnimation));
     /* Keep the step flash in the footprint's own (possibly themed) color. */
     RageColor stepColor = footprint->GetDiffuse();
-    stepColor.a *= 0.5f * stepAnimation;
+    stepColor.a_ *= 0.5f * stepAnimation;
     footprint->SetGlow(stepColor);
   }
   /* A released foot can still overlap the new contact during a footswitch.
