@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -429,33 +430,32 @@ std::string SongUtil::MakeSortString(std::string s) {
   return s;
 }
 
-static bool CompareSongPointersByTitle(const Song* song1, const Song* song2) {
-  // Prefer transliterations to full titles
-  std::string s1 = song1->GetTranslitMainTitle();
-  std::string s2 = song2->GetTranslitMainTitle();
-  if (s1 == s2) {
-    s1 = song1->GetTranslitSubTitle();
-    s2 = song2->GetTranslitSubTitle();
-  }
-
-  s1 = SongUtil::MakeSortString(s1);
-  s2 = SongUtil::MakeSortString(s2);
-
-  int ret = strcmp(s1.c_str(), s2.c_str());
-  if (ret < 0) {
-    return true;
-  }
-  if (ret > 0) {
-    return false;
-  }
-
-  /* The titles are the same.  Ensure we get a consistent ordering
-   * by comparing the unique SongFilePaths. */
-  return CompareNoCase(song1->GetSongFilePath(), song2->GetSongFilePath()) < 0;
-}
-
 void SongUtil::SortSongPointerArrayByTitle(std::vector<Song*>& songs_in_out) {
-  sort(songs_in_out.begin(), songs_in_out.end(), CompareSongPointersByTitle);
+  struct Entry {
+    std::string main_title;
+    std::string sub_title;
+    Song* song;
+  };
+  std::vector<Entry> entries;
+  entries.reserve(songs_in_out.size());
+  for (Song* song : songs_in_out) {
+    entries.push_back(
+        {SongUtil::MakeSortString(song->GetTranslitMainTitle()),
+         SongUtil::MakeSortString(song->GetTranslitSubTitle()), song});
+  }
+  sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+    if (a.main_title != b.main_title) {
+      return a.main_title < b.main_title;
+    }
+    if (a.sub_title != b.sub_title) {
+      return a.sub_title < b.sub_title;
+    }
+    return CompareNoCase(a.song->GetSongFilePath(), b.song->GetSongFilePath()) <
+           0;
+  });
+  for (size_t i = 0; i < entries.size(); ++i) {
+    songs_in_out[i] = entries[i].song;
+  }
 }
 
 static bool CompareSongPointersByBPM(const Song* song1, const Song* song2) {
@@ -651,49 +651,54 @@ int SongUtil::CompareSongPointersByGroup(const Song* song1, const Song* song2) {
   return ret < 0;
 }
 
-static int CompareSongPointersByGroupAndTitle(
-    const Song* song1, const Song* song2) {
-  std::string s1 = "";
-  std::string s2 = "";
-
-  if (SONGMAN->GetGroup(song1) != nullptr) {
-    s1 = SONGMAN->GetGroup(song1)->GetSortTitle();
-  } else {
-    LOG->Warn(
-        "SongUtil::CompareSongPointersByGroup: %s has no group",
-        song1->GetSongDir().c_str());
-  }
-
-  if (SONGMAN->GetGroup(song2) != nullptr) {
-    s2 = SONGMAN->GetGroup(song2)->GetSortTitle();
-  } else {
-    LOG->Warn(
-        "SongUtil::CompareSongPointersByGroup: %s has no group",
-        song2->GetSongDir().c_str());
-  }
-
-  // Sort Titles are the same, fall back on group folder name
-  if (s1 == s2) {
-    /* Same group; compare by name. */
-    if (song1->group_name_ == song2->group_name_) {
-      return CompareSongPointersByTitle(song1, song2);
-    } else {
-      return song1->group_name_ < song2->group_name_;
-    }
-  }
-
-  s1 = SongUtil::MakeSortString(s1);
-  s2 = SongUtil::MakeSortString(s2);
-
-  int ret = strcmp(s1.c_str(), s2.c_str());
-  return ret < 0;
-}
-
 void SongUtil::SortSongPointerArrayByGroupAndTitle(
     std::vector<Song*>& songs_in_out) {
-  sort(
-      songs_in_out.begin(), songs_in_out.end(),
-      CompareSongPointersByGroupAndTitle);
+  std::unordered_map<std::string, std::string> group_sort_keys;
+  struct Entry {
+    const std::string* group_key;
+    const std::string* group_name;
+    std::string main_title;
+    std::string sub_title;
+    Song* song;
+  };
+  std::vector<Entry> entries;
+  entries.reserve(songs_in_out.size());
+  for (Song* song : songs_in_out) {
+    auto [it, inserted] = group_sort_keys.try_emplace(song->group_name_);
+    if (inserted) {
+      Group* group = SONGMAN->GetGroup(song);
+      if (group != nullptr) {
+        it->second = SongUtil::MakeSortString(group->GetSortTitle());
+      } else {
+        LOG->Warn(
+            "SongUtil::SortSongPointerArrayByGroupAndTitle: %s has no group",
+            song->GetSongDir().c_str());
+      }
+    }
+    entries.push_back(
+        {&it->second, &it->first,
+         SongUtil::MakeSortString(song->GetTranslitMainTitle()),
+         SongUtil::MakeSortString(song->GetTranslitSubTitle()), song});
+  }
+  sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+    if (*a.group_key != *b.group_key) {
+      return *a.group_key < *b.group_key;
+    }
+    if (*a.group_name != *b.group_name) {
+      return *a.group_name < *b.group_name;
+    }
+    if (a.main_title != b.main_title) {
+      return a.main_title < b.main_title;
+    }
+    if (a.sub_title != b.sub_title) {
+      return a.sub_title < b.sub_title;
+    }
+    return CompareNoCase(a.song->GetSongFilePath(), b.song->GetSongFilePath()) <
+           0;
+  });
+  for (size_t i = 0; i < entries.size(); ++i) {
+    songs_in_out[i] = entries[i].song;
+  }
 }
 
 void SongUtil::SortSongPointerArrayByNumPlays(
@@ -708,15 +713,20 @@ void SongUtil::SortSongPointerArrayByNumPlays(
 void SongUtil::SortSongPointerArrayByNumPlays(
     std::vector<Song*>& songs_in_out, const Profile* profile, bool descending) {
   ASSERT(profile != nullptr);
-  for (unsigned i = 0; i < songs_in_out.size(); ++i) {
-    g_mapSongSortVal[songs_in_out[i]] =
-        ssprintf("%9i", profile->GetSongNumTimesPlayed(songs_in_out[i]));
+  std::vector<std::pair<int, Song*>> entries;
+  entries.reserve(songs_in_out.size());
+  for (Song* song : songs_in_out) {
+    entries.emplace_back(profile->GetSongNumTimesPlayed(song), song);
   }
   stable_sort(
-      songs_in_out.begin(), songs_in_out.end(),
-      descending ? CompareSongPointersBySortValueDescending
-                 : CompareSongPointersBySortValueAscending);
-  g_mapSongSortVal.clear();
+      entries.begin(), entries.end(),
+      [descending](
+          const std::pair<int, Song*>& a, const std::pair<int, Song*>& b) {
+        return descending ? (a.first > b.first) : (a.first < b.first);
+      });
+  for (size_t i = 0; i < entries.size(); ++i) {
+    songs_in_out[i] = entries[i].second;
+  }
 }
 
 std::string SongUtil::GetSectionNameFromSongAndSort(
