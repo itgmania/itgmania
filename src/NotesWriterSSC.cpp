@@ -474,6 +474,14 @@ static std::string GetSSCNoteData(const Song& song, const Steps& in) {
 bool NotesWriterSSC::Write(
     std::string path, const Song& out,
     const std::vector<Steps*>& steps_to_save) {
+  // Materialize all step tags before opening/truncating path, since unedited
+  // disk-backed Steps read their note data from path.
+  std::vector<std::string> step_tags;
+  step_tags.reserve(steps_to_save.size());
+  for (const Steps* steps : steps_to_save) {
+    step_tags.push_back(GetSSCNoteData(out, *steps));
+  }
+
   // Enable SLOW_FLUSH to prevent data loss.
   int flags = RageFile::WRITE | RageFile::SLOW_FLUSH;
 
@@ -488,8 +496,7 @@ bool NotesWriterSSC::Write(
   WriteGlobalTags(f, out);
 
   // Save specified Steps to this file
-  for (const Steps* steps : steps_to_save) {
-    std::string tag = GetSSCNoteData(out, *steps);
+  for (const std::string& tag : step_tags) {
     f.PutLine(tag);
   }
   if (f.Flush() == -1) {

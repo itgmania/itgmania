@@ -52,7 +52,6 @@ class SongManager {
   void InitSongsFromDisk(LoadingWindow* ld, bool only_additions);
   void FreeSongs();
   void UnlistSong(Song* song);
-  void Cleanup();
 
   void Invalidate(const Song* stale_song);
 

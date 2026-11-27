@@ -89,10 +89,6 @@ void ScoreKeeperNormal::Load(
     NoteData temp;
     p_steps->GetNoteData(temp);
 
-    // We might have been given lots of songs; don't keep them in memory
-    // uncompressed.
-    p_steps->Compress();
-
     const Style* style =
         GAMESTATE->GetCurrentStyle(player_state_->player_number_);
     NoteData pre;

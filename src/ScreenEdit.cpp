@@ -4482,7 +4482,7 @@ void ScreenEdit::TransitionEditState(EditState em) {
         Steps* steps = GAMESTATE->cur_steps_[main_player_];
         ASSERT(steps != nullptr);
         steps->SetNoteData(note_data_edit_);
-        song_->ReCalculateStepStatsAndLastSecond(false);
+        song_->ReCalculateStepStatsAndLastSecond();
 
         // TODO: Background videos don't support seeking, when they do, make
         // sure to load the appropriate part of the video.
@@ -7314,11 +7314,7 @@ void ScreenEdit::RevertFromDisk() {
   id.FromSteps(GAMESTATE->cur_steps_[PLAYER_1]);
   ASSERT(id.IsValid());
 
-  // If m_bInStepEditor is true while the song is reloaded, it screws up
-  // loading and results in the steps being cleared.  -Kyz
-  GAMESTATE->in_step_editor_ = false;
   GAMESTATE->cur_song_->ReloadFromSongDir();
-  GAMESTATE->in_step_editor_ = true;
 
   Steps* new_steps = id.ToSteps(GAMESTATE->cur_song_, true);
   if (!new_steps) {

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+class NoteData;
 class Song;
 class Steps;
 
@@ -29,7 +30,8 @@ bool LoadFromDir(
     const std::string& path, Song& out,
     std::set<std::string>& blacklisted_images);
 
-bool LoadNoteDataFromSimfile(const std::string& path, Steps& out);
+bool LoadNoteDataFromSimfile(
+    const std::string& path, const Steps& steps, NoteData& nd_out);
 }  // namespace DWILoader
 
 #endif
