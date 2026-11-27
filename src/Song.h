@@ -106,10 +106,8 @@ class Song {
 
   /**
    * @brief Get the new step stats, and determine the last second at the same
-   * time. This is called by TidyUpData, after saving the Song.
-   * @param wipeNoteData release each chart's decompressed NoteData after
-   * computing its stats. */
-  void ReCalculateStepStatsAndLastSecond(bool wipe_note_data);
+   * time. This is called by TidyUpData, after saving the Song. */
+  void ReCalculateStepStatsAndLastSecond();
   /**
    * @brief Translate any titles that aren't in english.
    * This is called by TidyUpData. */

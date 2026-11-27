@@ -2,6 +2,7 @@
 #ifndef NotesLoaderSSC_H
 #define NotesLoaderSSC_H
 
+#include <optional>
 #include <string>
 
 #include "GameConstantsAndTypes.h"
@@ -68,9 +69,9 @@ struct SSCLoader : public SMLoader {
   /**
    * @brief Retrieve the specific NoteData from the file.
    * @param path the path to the simfile.
-   * @param out the Steps to receive just the particular notedata.
-   * @return true if successful, false otherwise. */
-  virtual bool LoadNoteDataFromSimfile(const std::string& path, Steps& out);
+   * @param steps the Steps to match in the simfile. */
+  virtual std::optional<std::string> LoadNoteDataFromSimfile(
+      const std::string& path, const Steps& steps);
 
   void ProcessBPMs(TimingData&, const std::string);
   void ProcessStops(TimingData&, const std::string);

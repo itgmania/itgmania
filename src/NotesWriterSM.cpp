@@ -270,6 +270,14 @@ static std::string GetSMNotesTag(const Song& song, const Steps& in) {
 
 bool NotesWriterSM::Write(
     std::string path, Song& out, const std::vector<Steps*>& steps_to_save) {
+  // Materialize all step tags before opening/truncating path, since unedited
+  // disk-backed Steps read their note data from path.
+  std::vector<std::string> step_tags;
+  step_tags.reserve(steps_to_save.size());
+  for (const Steps* steps : steps_to_save) {
+    step_tags.push_back(GetSMNotesTag(out, *steps));
+  }
+
   int flags = RageFile::WRITE;
 
   flags |= RageFile::SLOW_FLUSH;
@@ -282,7 +290,11 @@ bool NotesWriterSM::Write(
     return false;
   }
 
-  return Write(f, out, steps_to_save);
+  WriteGlobalTags(f, out);
+  for (const std::string& tag : step_tags) {
+    f.PutLine(tag);
+  }
+  return f.Flush() != -1;
 }
 
 bool NotesWriterSM::Write(

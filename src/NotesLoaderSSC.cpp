@@ -898,7 +898,8 @@ void SSCLoader::ProcessScrolls(TimingData& out, const std::string param) {
   }
 }
 
-bool SSCLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
+std::optional<std::string> SSCLoader::LoadNoteDataFromSimfile(
+    const std::string& path, const Steps& steps) {
   LOG->Trace("Loading notes from %s", path.c_str());
 
   MsdFile msd;
@@ -906,7 +907,7 @@ bool SSCLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
     LOG->UserLog(
         "Unable to load any notes from", path, "for this reason: %s",
         msd.GetError().c_str());
-    return false;
+    return std::nullopt;
   }
 
   bool trying_steps = false;
@@ -930,22 +931,25 @@ bool SSCLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
             stored_version = StringToFloat(matcher);
             break;
           case LNDID_stepstype:
-            if (out.steps_type_ != GAMEMAN->StringToStepsType(matcher)) {
+            if (steps.steps_type_ == StepsType_Invalid
+                    ? steps.steps_type_str_ != matcher
+                    : steps.steps_type_ !=
+                          GAMEMAN->StringToStepsType(matcher)) {
               trying_steps = false;
             }
             break;
           case LNDID_chartname:
             if (stored_version >= VERSION_CHART_NAME_TAG &&
-                out.GetChartName() != matcher) {
+                steps.GetChartName() != matcher) {
               trying_steps = false;
             }
             break;
           case LNDID_description:
             if (stored_version < VERSION_CHART_NAME_TAG) {
-              if (out.GetChartName() != matcher) {
+              if (steps.GetChartName() != matcher) {
                 trying_steps = false;
               }
-            } else if (out.GetDescription() != matcher) {
+            } else if (steps.GetDescription() != matcher) {
               trying_steps = false;
             }
             break;
@@ -953,27 +957,25 @@ bool SSCLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
             // Accept any difficulty if it's an edit because LoadEditFromMsd
             // forces edits onto Edit difficulty even if they have a difficulty
             // tag. -Kyz
-            if (out.GetDifficulty() != StringToDifficulty(matcher) &&
-                !(out.GetDifficulty() == Difficulty_Edit &&
+            if (steps.GetDifficulty() != StringToDifficulty(matcher) &&
+                !(steps.GetDifficulty() == Difficulty_Edit &&
                   MakeLower(GetExtension(path)) == "edit")) {
               trying_steps = false;
             }
             break;
           case LNDID_meter:
-            if (out.GetMeter() != StringToInt(matcher)) {
+            if (steps.GetMeter() != StringToInt(matcher)) {
               trying_steps = false;
             }
             break;
           case LNDID_credit:
-            if (out.GetCredit() != matcher) {
+            if (steps.GetCredit() != matcher) {
               trying_steps = false;
             }
             break;
           case LNDID_notes:
           case LNDID_notes2:
-            out.SetSMNoteData(matcher);
-            out.TidyUpData();
-            return true;
+            return matcher;
           default:
             break;
         }
@@ -995,7 +997,7 @@ bool SSCLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
       // Silently ignore unrecognized tags, as was done before. -Kyz
     }
   }
-  return false;
+  return std::nullopt;
 }
 
 bool SSCLoader::LoadFromSimfile(const std::string& path, Song& out) {
