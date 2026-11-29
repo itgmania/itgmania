@@ -1186,6 +1186,7 @@ NoteData::_all_tracks_iterator<ND, iter, TN>::_all_tracks_iterator(
       COPY_OTHER(track_),
       COPY_OTHER(reverse_),
       COPY_OTHER(prev_current_rows_),
+      COPY_OTHER(inclusive_),
       COPY_OTHER(start_row_),
       COPY_OTHER(end_row_)
 #undef COPY_OTHER
@@ -1214,6 +1215,7 @@ NoteData::_all_tracks_iterator<ND, iter, TN>::operator=(
   SWAP_OTHER(track_);
   SWAP_OTHER(reverse_);
   SWAP_OTHER(prev_current_rows_);
+  SWAP_OTHER(inclusive_);
   SWAP_OTHER(start_row_);
   SWAP_OTHER(end_row_);
 #undef SWAP_OTHER
