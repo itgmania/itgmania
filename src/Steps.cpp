@@ -1,16 +1,9 @@
 /* This stores a single note pattern for a song.
  *
- * We can have too much data to keep everything decompressed as NoteData, so
- * most songs are kept in memory compressed as SMData until requested.  NoteData
- * is normally not requested casually during gameplay; we can move through
- * screens, the music wheel, etc. without touching any NoteData.
- *
- * To save more memory, if data is cached on disk, read it from disk on demand.
- * Not all Steps will have an associated file for this purpose.  (Profile edits
- * don't do this yet.)
- *
- * Data can be on disk (always compressed), compressed in memory, and
- * uncompressed in memory. */
+ * Disk-backed and autogen charts decode NoteData on demand into caller-owned
+ * storage without caching it on Steps. Only charts without a local disk file
+ * (profile edits, unsaved editor charts, or transiently during uncached load)
+ * keep SM note text in note_data_sm_. */
 #include "Steps.h"
 
 #include <algorithm>
@@ -23,7 +16,6 @@
 #include "Difficulty.h"
 #include "GameConstantsAndTypes.h"
 #include "GameManager.h"
-#include "GameState.h"
 #include "LuaManager.h"
 #include "MeasureInfo.h"
 #include "NoteData.h"
@@ -37,7 +29,6 @@
 #include "RageLog.h"
 #include "RageUtil.h"
 #include "Song.h"
-#include "SongManager.h"
 #include "StdString.h"
 #include "StepParityDatastructs.h"
 #include "StepParityGenerator.h"
@@ -137,9 +128,7 @@ Steps::Steps(Song* song)
     : steps_type_(StepsType_Invalid),
       song_(song),
       parent_(nullptr),
-      note_data_(new NoteData),
-      note_data_is_filled_(false),
-      note_data_compressed_(""),
+      note_data_sm_(""),
       filename_(""),
       saved_to_disk_(false),
       loaded_from_profile_(ProfileSlot_Invalid),
@@ -190,69 +179,85 @@ unsigned Steps::GetHash() const {
   if (hash_) {
     return hash_;
   }
-  if (note_data_compressed_.empty()) {
-    if (!note_data_is_filled_) {
-      return 0;  // No data, no hash.
-    }
-    NoteDataUtil::GetSMNoteDataString(
-        *note_data_, note_data_compressed_, /*bIncludeMeasureComments=*/true);
+  std::string sm;
+  GetSMNoteData(sm);
+  if (sm.empty()) {
+    return 0;  // No data, no hash.
   }
-  hash_ = GetHashForString(note_data_compressed_);
+  hash_ = GetHashForString(sm);
   return hash_;
 }
 
-bool Steps::IsNoteDataEmpty() const {
-  return this->note_data_compressed_.empty();
-}
-
-bool Steps::GetNoteDataFromSimfile() {
-  // Replace the line below with the Steps' cache file.
+std::optional<std::string> Steps::LoadSMNoteDataFromSimfile() const {
+  if (filename_.empty()) {
+    return std::nullopt;
+  }
   std::string step_file = this->GetFilename();
   std::string extension = GetExtension(step_file);
-  MakeLower(extension);  // must do this because the code is expecting lowercase
+  MakeLower(extension);
 
-  if (extension.empty() || extension == "ssc" ||
-      extension == "ats")  // remember cache files.
-  {
+  if (extension.empty() || extension == "ssc" || extension == "ats") {
     SSCLoader loader;
-    if (!loader.LoadNoteDataFromSimfile(step_file, *this)) {
-      /*
-      HACK: 7/20/12 -- see bugzilla #740
-      users who edit songs using the ever popular .sm file
-      that remove or tamper with the .ssc file later on
-      complain of blank steps in the editor after reloading.
-      Despite the blank steps being well justified since
-      the cache files contain only the SSC step file,
-      give the user some leeway and search for a .sm replacement
-      */
-      SMLoader backup_loader;
-      std::string transformed_step_file = step_file;
-      Replace(transformed_step_file, ".ssc", ".sm");
-
-      return backup_loader.LoadNoteDataFromSimfile(
-          transformed_step_file, *this);
-    } else {
-      return true;
+    if (std::optional<std::string> sm =
+            loader.LoadNoteDataFromSimfile(step_file, *this)) {
+      return sm;
     }
+    /*
+    HACK: 7/20/12 -- see bugzilla #740
+    users who edit songs using the ever popular .sm file
+    that remove or tamper with the .ssc file later on
+    complain of blank steps in the editor after reloading.
+    Despite the blank steps being well justified since
+    the cache files contain only the SSC step file,
+    give the user some leeway and search for a .sm replacement
+    */
+    SMLoader backup_loader;
+    std::string transformed_step_file = step_file;
+    Replace(transformed_step_file, ".ssc", ".sm");
+
+    return backup_loader.LoadNoteDataFromSimfile(transformed_step_file, *this);
   } else if (extension == "sm") {
     SMLoader loader;
     return loader.LoadNoteDataFromSimfile(step_file, *this);
   } else if (extension == "sma") {
     SMALoader loader;
     return loader.LoadNoteDataFromSimfile(step_file, *this);
-  } else if (extension == "dwi") {
-    return DWILoader::LoadNoteDataFromSimfile(step_file, *this);
   } else if (extension == "edit") {
     // Try SSC, then fallback to SM.
     SSCLoader ssc;
-    if (ssc.LoadNoteDataFromSimfile(step_file, *this) != true) {
-      SMLoader sm;
-      return sm.LoadNoteDataFromSimfile(step_file, *this);
-    } else {
-      return true;
+    if (std::optional<std::string> sm =
+            ssc.LoadNoteDataFromSimfile(step_file, *this)) {
+      return sm;
     }
+    SMLoader sm_loader;
+    return sm_loader.LoadNoteDataFromSimfile(step_file, *this);
   }
-  return false;
+  return std::nullopt;
+}
+
+bool Steps::LoadNoteDataFromSimfile(NoteData& nd_out) const {
+  if (filename_.empty()) {
+    return false;
+  }
+  std::string extension = GetExtension(filename_);
+  MakeLower(extension);
+  if (extension == "dwi") {
+    return DWILoader::LoadNoteDataFromSimfile(filename_, *this, nd_out);
+  }
+
+  std::optional<std::string> sm = LoadSMNoteDataFromSimfile();
+  if (!sm) {
+    return false;
+  }
+  nd_out.ClearAll();
+  nd_out.SetNumTracks(GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_);
+  if (!sm->empty()) {
+    bool composite =
+        GAMEMAN->GetStepsTypeInfo(steps_type_).steps_type_category_ ==
+        StepsTypeCategory_Routine;
+    NoteDataUtil::LoadFromSMNoteDataString(nd_out, *sm, composite);
+  }
+  return true;
 }
 
 void Steps::SetNoteData(const NoteData& note_data_new) {
@@ -262,23 +267,45 @@ void Steps::SetNoteData(const NoteData& note_data_new) {
 
   DeAutogen(false);
 
-  *note_data_ = note_data_new;
-  note_data_is_filled_ = true;
-
-  note_data_compressed_ = std::string();
+  NoteDataUtil::GetSMNoteDataString(
+      note_data_new, note_data_sm_, /*bIncludeMeasureComments=*/true);
   hash_ = 0;
 }
 
 void Steps::GetNoteData(NoteData& note_data_out) const {
-  Decompress();
+  if (parent_) {
+    NoteData notedata;
+    parent_->GetNoteData(notedata);
+    int new_tracks = GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_;
+    NoteDataUtil::LoadTransformedSlidingWindow(
+        notedata, note_data_out, new_tracks);
+    NoteDataUtil::RemoveStretch(note_data_out, steps_type_);
+    return;
+  }
 
-  if (note_data_is_filled_) {
-    note_data_out = *note_data_;
-  } else {
-    note_data_out.ClearAll();
+  if (!note_data_sm_.empty()) {
+    bool composite =
+        GAMEMAN->GetStepsTypeInfo(steps_type_).steps_type_category_ ==
+        StepsTypeCategory_Routine;
     note_data_out.SetNumTracks(
         GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_);
+    NoteDataUtil::LoadFromSMNoteDataString(
+        note_data_out, note_data_sm_, composite);
+    return;
   }
+
+  if (!filename_.empty() && loaded_from_profile_ == ProfileSlot_Invalid) {
+    if (LoadNoteDataFromSimfile(note_data_out)) {
+      return;
+    }
+    LOG->Warn(
+        "Couldn't load the %s chart's NoteData from \"%s\"",
+        DifficultyToString(difficulty_).c_str(), filename_.c_str());
+  }
+
+  note_data_out.ClearAll();
+  note_data_out.SetNumTracks(
+      GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_);
 }
 
 NoteData Steps::GetNoteData() const {
@@ -288,27 +315,49 @@ NoteData Steps::GetNoteData() const {
 }
 
 void Steps::SetSMNoteData(const std::string& notes_comp) {
-  note_data_->Init();
-  note_data_is_filled_ = false;
-
-  note_data_compressed_ = notes_comp;
+  note_data_sm_ = notes_comp;
   hash_ = 0;
 }
 
-/* XXX: this function should pull data from m_sFilename, like Decompress() */
 void Steps::GetSMNoteData(std::string& notes_comp_out) const {
-  if (note_data_compressed_.empty()) {
-    if (!note_data_is_filled_) {
-      /* no data is no data */
-      notes_comp_out = "";
-      return;
-    }
-
+  if (parent_) {
+    NoteData nd;
+    GetNoteData(nd);
     NoteDataUtil::GetSMNoteDataString(
-        *note_data_, note_data_compressed_, /*bIncludeMeasureComments=*/true);
+        nd, notes_comp_out, /*bIncludeMeasureComments=*/true);
+    return;
   }
 
-  notes_comp_out = note_data_compressed_;
+  if (!note_data_sm_.empty()) {
+    notes_comp_out = note_data_sm_;
+    return;
+  }
+
+  if (!filename_.empty() && loaded_from_profile_ == ProfileSlot_Invalid) {
+    if (std::optional<std::string> sm = LoadSMNoteDataFromSimfile()) {
+      notes_comp_out = std::move(*sm);
+      return;
+    }
+    std::string extension = GetExtension(filename_);
+    MakeLower(extension);
+    if (extension == "dwi") {
+      NoteData nd;
+      if (DWILoader::LoadNoteDataFromSimfile(filename_, *this, nd)) {
+        NoteDataUtil::GetSMNoteDataString(
+            nd, notes_comp_out, /*bIncludeMeasureComments=*/true);
+        return;
+      }
+    }
+  }
+
+  notes_comp_out = "";
+}
+
+void Steps::ReleaseDiskBackedNoteData() {
+  if (!filename_.empty() && loaded_from_profile_ == ProfileSlot_Invalid &&
+      !note_data_sm_.empty()) {
+    std::string().swap(note_data_sm_);
+  }
 }
 
 float Steps::PredictMeter() const {
@@ -375,6 +424,11 @@ void Steps::TidyUpData() {
 void Steps::CalculateStepStats(float music_length_seconds) {
   NoteData temp_note_data;
   this->GetNoteData(temp_note_data);
+  this->CalculateStepStats(music_length_seconds, temp_note_data);
+}
+
+void Steps::CalculateStepStats(
+    float music_length_seconds, const NoteData& temp_note_data) {
   this->CalculateRadarValues(music_length_seconds, temp_note_data);
   this->CalculateTechCounts(temp_note_data);
   this->CalculateMeasureInfo(temp_note_data);
@@ -504,98 +558,6 @@ void Steps::ChangeFilenamesForCustomSong() {
   filename_ = custom_songify_path(filename_);
 }
 
-void Steps::Decompress() const { const_cast<Steps*>(this)->Decompress(); }
-
-void Steps::Decompress() {
-  if (note_data_is_filled_) {
-    return;  // already decompressed
-  }
-
-  if (parent_) {
-    // get autogen m_pNoteData
-    NoteData notedata;
-    parent_->GetNoteData(notedata);
-
-    note_data_is_filled_ = true;
-
-    int new_tracks = GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_;
-
-    NoteDataUtil::LoadTransformedSlidingWindow(
-        notedata, *note_data_, new_tracks);
-
-    NoteDataUtil::RemoveStretch(*note_data_, steps_type_);
-    return;
-  }
-
-  if (!filename_.empty() && note_data_compressed_.empty()) {
-    // We have NoteData on disk and not in memory. Load it.
-    if (!this->GetNoteDataFromSimfile()) {
-      LOG->Warn(
-          "Couldn't load the %s chart's NoteData from \"%s\"",
-          DifficultyToString(difficulty_).c_str(), filename_.c_str());
-      return;
-    }
-
-    this->GetSMNoteData(note_data_compressed_);
-  }
-
-  if (note_data_compressed_.empty()) {
-    /* there is no data, do nothing */
-  } else {
-    // load from compressed
-    bool composite =
-        GAMEMAN->GetStepsTypeInfo(steps_type_).steps_type_category_ ==
-        StepsTypeCategory_Routine;
-    note_data_is_filled_ = true;
-    note_data_->SetNumTracks(
-        GAMEMAN->GetStepsTypeInfo(steps_type_).num_tracks_);
-
-    NoteDataUtil::LoadFromSMNoteDataString(
-        *note_data_, note_data_compressed_, composite);
-  }
-}
-
-void Steps::Compress() const {
-  // Always leave lights data uncompressed.
-  if (this->steps_type_ == StepsType_lights_cabinet && note_data_is_filled_) {
-    note_data_compressed_ = std::string();
-    return;
-  }
-
-  // Don't compress data in the editor: it's still in use.
-  if (GAMESTATE->in_step_editor_) {
-    return;
-  }
-
-  if (!filename_.empty() && loaded_from_profile_ == ProfileSlot_Invalid) {
-    /* We have a file on disk; clear all data in memory.
-     * Data on profiles can't be accessed normally (need to mount and time-out
-     * the device), and when we start a game and load edits, we want to be
-     * sure that it'll be available if the user picks it and pulls the device.
-     * Also, Decompress() doesn't know how to load .edits. */
-    note_data_->Init();
-    note_data_is_filled_ = false;
-
-    /* Be careful; 'x = ""', m_sNoteDataCompressed.clear() and
-     * m_sNoteDataCompressed.reserve(0) don't always free the allocated memory.
-     */
-    note_data_compressed_ = std::string();
-    return;
-  }
-
-  // We have no file on disk. Compress the data, if necessary.
-  if (note_data_compressed_.empty()) {
-    if (!note_data_is_filled_) {
-      return; /* no data is no data */
-    }
-    NoteDataUtil::GetSMNoteDataString(
-        *note_data_, note_data_compressed_, /*bIncludeMeasureComments=*/true);
-  }
-
-  note_data_->Init();
-  note_data_is_filled_ = false;
-}
-
 /* Copy our parent's data. This is done when we're being changed from autogen
  * to normal. (needed?) */
 void Steps::DeAutogen(bool copy_note_data) {
@@ -604,7 +566,10 @@ void Steps::DeAutogen(bool copy_note_data) {
   }
 
   if (copy_note_data) {
-    Decompress();  // fills in m_pNoteData with sliding window transform
+    NoteData nd;
+    GetNoteData(nd);
+    NoteDataUtil::GetSMNoteDataString(
+        nd, note_data_sm_, /*bIncludeMeasureComments=*/true);
   }
 
   description_ = Real()->description_;
@@ -626,10 +591,6 @@ void Steps::DeAutogen(bool copy_note_data) {
 
   credit_ = Real()->credit_;
   parent_ = nullptr;
-
-  if (copy_note_data) {
-    Compress();
-  }
 }
 
 void Steps::AutogenFrom(const Steps* parent, StepsType to) {
@@ -658,7 +619,7 @@ void Steps::CopyFrom(
   this->SetDescription(source->GetDescription());
   this->SetDifficulty(source->GetDifficulty());
   this->SetMeter(source->GetMeter());
-  this->CalculateStepStats(music_length_seconds);
+  this->CalculateStepStats(music_length_seconds, note_data);
 }
 
 void Steps::CreateBlank(StepsType to) {

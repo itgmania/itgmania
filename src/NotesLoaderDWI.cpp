@@ -289,7 +289,7 @@ static StepsType GetTypeFromMode(const std::string& mode) {
 }
 
 static NoteData ParseNoteData(
-    std::string& step1, std::string& step2, Steps& out,
+    std::string& step1, std::string& step2, const Steps& out,
     const std::string& path) {
   if (step1.size() < 2 && step2.size() < 2) {
     LOG->Warn("Didn't get enough data when attempting to load a DWI file");
@@ -581,7 +581,8 @@ void DWILoader::GetApplicableFiles(
   GetDirListing(path + std::string("*.dwi"), out);
 }
 
-bool DWILoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
+bool DWILoader::LoadNoteDataFromSimfile(
+    const std::string& path, const Steps& steps, NoteData& nd_out) {
   MsdFile msd;
   if (!msd.ReadFile(path, false))  // don't unescape
   {
@@ -599,18 +600,18 @@ bool DWILoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
         EqualsNoCase(value_name, "DOUBLE") ||
         EqualsNoCase(value_name, "COUPLE") ||
         EqualsNoCase(value_name, "SOLO")) {
-      if (out.steps_type_ != GetTypeFromMode(value_name)) {
+      if (steps.steps_type_ != GetTypeFromMode(value_name)) {
         continue;
       }
-      if (out.GetDifficulty() != DwiCompatibleStringToDifficulty(params[1])) {
+      if (steps.GetDifficulty() != DwiCompatibleStringToDifficulty(params[1])) {
         continue;
       }
-      if (out.GetMeter() != StringToInt(params[2])) {
+      if (steps.GetMeter() != StringToInt(params[2])) {
         continue;
       }
       std::string step1 = params[3];
       std::string step2 = (num_params == 5) ? params[4] : std::string("");
-      out.SetNoteData(ParseNoteData(step1, step2, out, path));
+      nd_out = ParseNoteData(step1, step2, steps, path);
       return true;
     }
   }

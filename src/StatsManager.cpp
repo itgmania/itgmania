@@ -313,7 +313,6 @@ void StatsManager::SavePadmissScore(const StageStats* ss, PlayerNumber pn) {
 
   Steps* steps = player_stats->possible_steps_[0];  // XXX Courses and such
   Song* song = steps->song_;
-  steps->Decompress();  // Hashing won't work unless the steps are decompressed
   XNode* stepdata = xml->AppendChild("Steps");
   stepdata->AppendChild("Hash", steps->GetHash());
   stepdata->AppendChild("Meter", steps->GetMeter());

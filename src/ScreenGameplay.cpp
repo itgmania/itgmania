@@ -453,23 +453,6 @@ void ScreenGameplay::Init() {
   /* Called once per stage (single song or single course). */
   GAMESTATE->BeginStage();
 
-  int player = 1;
-  FOREACH_EnabledPlayerInfo(player_info_, pi) {
-    unsigned int count = pi->steps_queue_.size();
-
-    for (unsigned int i = 0; i < count; i++) {
-      Steps* cur_steps = pi->steps_queue_[i];
-      if (cur_steps->IsNoteDataEmpty()) {
-        if (cur_steps->GetNoteDataFromSimfile()) {
-          LOG->Trace("Notes should be loaded for player %d", player);
-        } else {
-          LOG->Trace("Error loading notes for player %d", player);
-        }
-      }
-    }
-    player++;
-  }
-
   if (!GAMESTATE->IsCourseMode() && !GAMESTATE->demonstration_or_jukebox_) {
     // fill in difficulty of CPU players with that of the first human player
     // this should not need to worry about step content.

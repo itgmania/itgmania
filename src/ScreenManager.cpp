@@ -196,10 +196,6 @@ void AfterDeleteScreen() {
   /* Now that we've actually deleted a screen, it makes sense to clear out
    * cached textures. */
   TEXTUREMAN->DeleteCachedTextures();
-
-  /* Cleanup song data. This can free up a fair bit of memory, so do it
-   * after deleting screens. */
-  SONGMAN->Cleanup();
 }
 
 /* Take ownership of all screens and backgrounds that are owned by

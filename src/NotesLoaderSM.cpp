@@ -976,13 +976,14 @@ bool SMLoader::LoadFromBGChangesVector(
   return bg_change_values.size() >= 2;
 }
 
-bool SMLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
+std::optional<std::string> SMLoader::LoadNoteDataFromSimfile(
+    const std::string& path, const Steps& steps) {
   MsdFile msd;
   if (!msd.ReadFile(path, true))  // unescape
   {
     LOG->UserLog(
         "Song file", path, "couldn't be opened: %s", msd.GetError().c_str());
-    return false;
+    return std::nullopt;
   }
   for (unsigned i = 0; i < msd.GetNumValues(); i++) {
     int num_params = msd.GetNumParams(i);
@@ -1030,21 +1031,23 @@ bool SMLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out) {
         }
       }
 
-      if (!(out.steps_type_ == GAMEMAN->StringToStepsType(steps_type) &&
-            out.GetDescription() == description &&
-            (out.GetDifficulty() == StringToDifficulty(difficulty) ||
-             out.GetDifficulty() == OldStyleStringToDifficulty(difficulty)))) {
+      bool steps_type_matches =
+          steps.steps_type_ == StepsType_Invalid
+              ? steps.steps_type_str_ == steps_type
+              : steps.steps_type_ == GAMEMAN->StringToStepsType(steps_type);
+      if (!(steps_type_matches && steps.GetDescription() == description &&
+            (steps.GetDifficulty() == StringToDifficulty(difficulty) ||
+             steps.GetDifficulty() ==
+                 OldStyleStringToDifficulty(difficulty)))) {
         continue;
       }
 
       std::string note_data = params[6];
       Trim(note_data);
-      out.SetSMNoteData(note_data);
-      out.TidyUpData();
-      return true;
+      return note_data;
     }
   }
-  return false;
+  return std::nullopt;
 }
 
 bool SMLoader::LoadFromSimfile(const std::string& path, Song& out) {

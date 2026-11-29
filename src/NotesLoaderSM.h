@@ -1,6 +1,7 @@
 #ifndef NotesLoaderSM_H
 #define NotesLoaderSM_H
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,8 +44,9 @@ struct SMLoader {
   /**
    * @brief Retrieve the relevant notedata from the simfile.
    * @param path the path where the simfile lives.
-   * @param out the Steps we are loading the data into. */
-  virtual bool LoadNoteDataFromSimfile(const std::string& path, Steps& out);
+   * @param steps the Steps to match in the simfile. */
+  virtual std::optional<std::string> LoadNoteDataFromSimfile(
+      const std::string& path, const Steps& steps);
 
   /**
    * @brief Attempt to load the specified sm file.
