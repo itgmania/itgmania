@@ -291,6 +291,7 @@ int RageFileObj::Flush() {
 void RageFileObj::EnableReadBuffering() {
   if (read_buffer_ == nullptr) {
     read_buffer_ = new char[BSIZE];
+    read_buf_ = read_buffer_;
   }
 }
 
