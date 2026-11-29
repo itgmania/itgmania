@@ -85,6 +85,7 @@ class RageTextureManager {
 
  private:
   void DeleteTexture(RageTexture* t);
+  void EvictUnusedTextures();
   enum GCType { screen_changed, delayed_delete };
   void GarbageCollect(GCType type);
   RageTexture* LoadTextureInternal(RageTextureID id);
