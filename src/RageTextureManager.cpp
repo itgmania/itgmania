@@ -1,9 +1,10 @@
 /*
  * Texture garbage collection policies:
  *
- * Default: When DelayedDelete is off, delete unused textures immediately.
- *          When on, only delete textures when we change themes, on
- * DoDelayedDelete().
+ * Default: When DelayedDelete is off, keep unused textures in a bounded 64 MB
+ *          LRU cache and evict oldest-first when over budget.
+ *          When on, keep unused textures without a size limit until
+ *          DoDelayedDelete() (e.g. theme change / ReloadAll()).
  *
  * Volatile: Delete unused textures once they've been used at least once. Ignore
  *           DelayedDelete.
@@ -22,10 +23,13 @@
 #include "RageTextureManager.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <list>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 #include "ActorUtil.h"
@@ -47,6 +51,31 @@ namespace {
 std::map<RageTextureID, RageTexture*> m_mapPathToTexture;
 std::map<RageTextureID, RageTexture*> m_textures_to_update;
 std::map<RageTexture*, RageTextureID> m_texture_ids_by_pointer;
+
+struct CachedTextureEntry {
+  RageTexture* texture;
+  size_t bytes;
+};
+constexpr size_t kDefaultTextureCacheBytes = 64 * 1024 * 1024;
+std::list<CachedTextureEntry> g_lru_unused_textures;
+std::unordered_map<RageTexture*, std::list<CachedTextureEntry>::iterator>
+    g_lru_iterators;
+size_t g_cached_unused_bytes = 0;
+
+size_t EstimateTextureBytes(const RageTexture* t) {
+  const size_t bpp = (t->GetID().color_depth_ == 16) ? 2 : 4;
+  return static_cast<size_t>(std::max(0, t->GetTextureWidth())) *
+         static_cast<size_t>(std::max(0, t->GetTextureHeight())) * bpp;
+}
+
+void RemoveFromLru(RageTexture* t) {
+  auto it = g_lru_iterators.find(t);
+  if (it != g_lru_iterators.end()) {
+    g_cached_unused_bytes -= it->second->bytes;
+    g_lru_unused_textures.erase(it->second);
+    g_lru_iterators.erase(it);
+  }
+}
 };  // namespace
 
 RageTextureManager::RageTextureManager()
@@ -62,8 +91,12 @@ RageTextureManager::~RageTextureManager() {
     }
     RageUtil::SafeDelete(texture);
   }
+  m_mapPathToTexture.clear();
   m_textures_to_update.clear();
   m_texture_ids_by_pointer.clear();
+  g_lru_unused_textures.clear();
+  g_lru_iterators.clear();
+  g_cached_unused_bytes = 0;
 }
 
 void RageTextureManager::Update(float delta_time) {
@@ -152,6 +185,9 @@ RageTexture* RageTextureManager::LoadTextureInternal(RageTextureID id) {
   if (p != m_mapPathToTexture.end()) {
     /* Found the texture.  Just increase the refcount and return it. */
     RageTexture* texture = p->second;
+    if (texture->ref_count_ == 0) {
+      RemoveFromLru(texture);
+    }
     texture->ref_count_++;
     return texture;
   }
@@ -183,8 +219,21 @@ RageTexture* RageTextureManager::LoadTexture(RageTextureID id) {
 }
 
 RageTexture* RageTextureManager::CopyTexture(RageTexture* copy) {
+  if (copy->ref_count_ == 0) {
+    RemoveFromLru(copy);
+  }
   ++copy->ref_count_;
   return copy;
+}
+
+void RageTextureManager::EvictUnusedTextures() {
+  if (prefs_.delayed_delete_) {
+    return;
+  }
+  while (g_cached_unused_bytes > kDefaultTextureCacheBytes &&
+         !g_lru_unused_textures.empty()) {
+    DeleteTexture(g_lru_unused_textures.front().texture);
+  }
 }
 
 void RageTextureManager::UnloadTexture(RageTexture* t) {
@@ -208,11 +257,6 @@ void RageTextureManager::UnloadTexture(RageTexture* t) {
     delete_this = true;
   }
 
-  /* Delete normal textures immediately unless m_bDelayedDelete is is on. */
-  if (t->GetPolicy() == RageTextureID::TEX_DEFAULT && !prefs_.delayed_delete_) {
-    delete_this = true;
-  }
-
   /* Delete volatile textures after they've been used at least once. */
   if (t->GetPolicy() == RageTextureID::TEX_VOLATILE && t->was_used_) {
     delete_this = true;
@@ -220,6 +264,20 @@ void RageTextureManager::UnloadTexture(RageTexture* t) {
 
   if (delete_this) {
     DeleteTexture(t);
+    return;
+  }
+
+  if (t->GetPolicy() == RageTextureID::TEX_DEFAULT) {
+    const size_t bytes = EstimateTextureBytes(t);
+    if (!prefs_.delayed_delete_ && bytes > kDefaultTextureCacheBytes) {
+      DeleteTexture(t);
+      return;
+    }
+    RemoveFromLru(t);
+    g_lru_unused_textures.push_back({t, bytes});
+    g_lru_iterators[t] = std::prev(g_lru_unused_textures.end());
+    g_cached_unused_bytes += bytes;
+    EvictUnusedTextures();
   }
 }
 
@@ -227,6 +285,7 @@ void RageTextureManager::DeleteTexture(RageTexture* t) {
   ASSERT(t->ref_count_ == 0);
   // LOG->Trace( "RageTextureManager: deleting '%s'.",
   // t->GetID().filename.c_str() );
+  RemoveFromLru(t);
 
   std::map<RageTexture*, RageTextureID>::iterator id_entry =
       m_texture_ids_by_pointer.find(t);
@@ -271,12 +330,9 @@ void RageTextureManager::GarbageCollect(GCType type) {
       RageTextureID::TexPolicy policy = t->GetPolicy();
       switch (policy) {
         case RageTextureID::TEX_DEFAULT:
-          /* If m_bDelayedDelete, wait until delayed_delete.  If
-           * !m_bDelayedDelete, it should have been deleted when it reached no
-           * references, but we might have just changed the preference. */
-          if (!prefs_.delayed_delete_) {
-            delete_this = true;
-          }
+          /* Unused TEX_DEFAULT textures are retained in the bounded LRU cache
+           * (or without limit when DelayedDelete is on) until evicted or
+           * DoDelayedDelete(). */
           break;
         case RageTextureID::TEX_VOLATILE:
           delete_this = true;
