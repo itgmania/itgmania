@@ -1,7 +1,7 @@
 #ifndef NOTE_DATA_H
 #define NOTE_DATA_H
 
-#include <deque>
+#include <algorithm>
 #include <set>
 #include <utility>
 #include <vector>
@@ -36,7 +36,7 @@
 class NoteData {
  public:
   typedef std::pair<int, TapNote> RowTapNote;
-  typedef std::deque<RowTapNote> TrackMap;
+  typedef std::vector<RowTapNote> TrackMap;
   typedef TrackMap::iterator iterator;
   typedef TrackMap::const_iterator const_iterator;
 
@@ -199,6 +199,28 @@ class NoteData {
   iterator FindTapNote(unsigned track, int row);
   const_iterator FindTapNote(unsigned track, int row) const;
   iterator RemoveTapNote(unsigned track, iterator it);
+
+  template <typename Pred>
+  void EraseIf(int track, Pred pred) {
+    TrackMap& track_map = tap_notes_[track];
+    track_map.erase(
+        std::remove_if(track_map.begin(), track_map.end(), pred),
+        track_map.end());
+  }
+
+  template <typename Pred>
+  void EraseIfInRange(int track, int start_row, int end_row, Pred pred) {
+    TrackMap& track_map = tap_notes_[track];
+    iterator range_begin, range_end;
+    GetTapNoteRange(track, start_row, end_row, range_begin, range_end);
+    if (range_begin == range_end) {
+      return;
+    }
+    iterator new_end = std::remove_if(range_begin, range_end, pred);
+    if (new_end != range_end) {
+      track_map.erase(new_end, range_end);
+    }
+  }
 
   /**
    * @brief Return an iterator range for [rowBegin,rowEnd).
