@@ -660,13 +660,13 @@ static void GenerateCacheDataStructure(
   NoteData::all_tracks_const_iterator it =
       notes.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW, true);
   int count = 0, last_count = 0;
-  for (; !it.IsAtEnd(); ++it) {
-    for (int t = 0; t < notes.GetNumTracks(); t++) {
-      if (notes.GetTapNote(t, it.Row()) != TAP_EMPTY) {
-        count++;
-      }
+  while (!it.IsAtEnd()) {
+    const int row = it.Row();
+    while (!it.IsAtEnd() && it.Row() == row) {
+      ++count;
+      ++it;
     }
-    CacheNoteStat c = {NoteRowToBeat(it.Row()), last_count, count};
+    CacheNoteStat c = {NoteRowToBeat(row), last_count, count};
     last_count = count;
     player_state->cache_note_stat_.push_back(c);
   }
