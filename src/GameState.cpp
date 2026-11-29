@@ -135,7 +135,8 @@ static Preference<float> g_fPremiumFreeSongGraceSeconds(
 Preference<bool> GameState::auto_join_("AutoJoin", false);
 
 GameState::GameState()
-    : processed_timing_(nullptr),
+    : master_player_number_(PLAYER_INVALID),
+      processed_timing_(nullptr),
       cur_game_(Message_CurrentGameChanged),
       cur_style_(Message_CurrentStyleChanged),
       play_mode_(Message_PlayModeChanged),
