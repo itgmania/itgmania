@@ -47,6 +47,7 @@ class ThemeManager {
   void SwitchThemeAndLanguage(
       const std::string& theme_name, const std::string& language,
       bool pseudo_localize, bool force_theme_reload = false);
+  void LoadFallbackTheme();
   void UpdateLuaGlobals();
   std::string GetCurThemeName() const { return cur_theme_name_; };
   bool IsThemeLoaded() const { return !cur_theme_name_.empty(); };
@@ -182,6 +183,11 @@ class ThemeManager {
   std::string cur_theme_name_;
   std::string cur_language_;
   bool pseudo_localize_;
+
+ private:
+  void ApplyThemeAndLanguage(
+      const std::string& theme_name, const std::string& language,
+      bool pseudo_localize, bool force_theme_reload = false);
 };
 
 extern ThemeManager*

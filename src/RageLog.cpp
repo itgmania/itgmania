@@ -188,6 +188,10 @@ void RageLog::SetFlushing(bool b) { flush_ = b; }
 /* Enable or disable display of output to stdout, or a console window in
  * Windows. */
 void RageLog::SetShowLogOutput(bool show) {
+  if (show_log_output_ == show) {
+    return;
+  }
+
   show_log_output_ = show;
 
 #if defined(_WIN32)

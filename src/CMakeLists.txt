@@ -620,6 +620,9 @@ add_executable(itgmania_unit_tests
 target_link_libraries(itgmania_unit_tests
   PRIVATE itgmania_core GTest::gtest)
 
+target_compile_definitions(itgmania_unit_tests
+  PRIVATE ITGMANIA_SOURCE_DIR="${SM_ROOT_DIR}")
+
 sm_copy_runtime_libraries(itgmania_unit_tests)
 
 add_custom_target(run-tests
