@@ -845,6 +845,13 @@ void NoteData::SetTapNote(int track, int row, const TapNote& t) {
   }
 
   TrackMap& track_map = tap_notes_[track];
+  if (track_map.empty() || row > track_map.back().first) {
+    if (t != TAP_EMPTY) {
+      track_map.emplace_back(row, t);
+    }
+    return;
+  }
+
   auto it = lower_bound(track, row);
   bool found = (it != track_map.end() && it->first == row);
 
