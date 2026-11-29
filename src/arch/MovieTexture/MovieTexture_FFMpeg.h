@@ -111,7 +111,6 @@ class MovieDecoder_FFMpeg : public MovieDecoder {
   avcodec::AVCodecContext* av_stream_codec_ = nullptr;
   avcodec::AVFormatContext* av_format_context_ = nullptr;
 
-  unsigned char* av_buffer_ = nullptr;
   avcodec::AVIOContext* av_io_context_ = nullptr;
 
   int target_width_ = 0;
