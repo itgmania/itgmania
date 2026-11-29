@@ -145,7 +145,6 @@ void MovieDecoder_FFMpeg::Init() {
   av_sws_context_ = nullptr;
   av_stream_codec_ = nullptr;
   av_io_context_ = nullptr;
-  av_buffer_ = nullptr;
   timestamp_offset_ = 0.0f;
   last_pts_ = 0.0f;
   last_duration_ = 0.0f;
@@ -552,10 +551,10 @@ std::string MovieDecoder_FFMpeg::Open(std::string file) {
     return error;
   }
 
-  av_buffer_ =
+  unsigned char* av_buffer =
       static_cast<unsigned char*>(avcodec::av_malloc(kFFMpegBufferSize));
   av_io_context_ = avcodec::avio_alloc_context(
-      av_buffer_, kFFMpegBufferSize, 0, f, AVIORageFile_ReadPacket, nullptr,
+      av_buffer, kFFMpegBufferSize, 0, f, AVIORageFile_ReadPacket, nullptr,
       AVIORageFile_Seek);
 
   av_format_context_->pb = av_io_context_;
@@ -633,9 +632,11 @@ std::string MovieDecoder_FFMpeg::OpenCodec() {
 }
 
 // Safely cleans up all FFmpeg contexts and custom I/O allocations.
-// Note: avio_context_free() frees the internal AVIO buffer, avoiding
-// double-free issues. av_format_context_->pb is nulled before
-// avformat_close_input to prevent premature buffer deallocation.
+// Note: avio_context_free() does not free AVIOContext::buffer (which
+// libavformat may also have reallocated), so av_io_context_->buffer must be
+// freed explicitly before freeing av_io_context_. av_format_context_->pb is
+// nulled before avformat_close_input so FFmpeg does not touch our custom I/O
+// context.
 void MovieDecoder_FFMpeg::Close() {
   if (av_sws_context_) {
     avcodec::sws_freeContext(av_sws_context_);
@@ -657,13 +658,8 @@ void MovieDecoder_FFMpeg::Close() {
       file->Close();
       delete file;
     }
+    avcodec::av_freep(&av_io_context_->buffer);
     avcodec::avio_context_free(&av_io_context_);
-    av_io_context_ = nullptr;
-    av_buffer_ = nullptr;
-  }
-  if (av_buffer_ != nullptr) {
-    avcodec::av_freep(&av_buffer_);
-    av_buffer_ = nullptr;
   }
   av_stream_ = nullptr;
 
