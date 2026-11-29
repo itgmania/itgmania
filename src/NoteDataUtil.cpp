@@ -286,20 +286,18 @@ static void LoadFromSMNoteDataStringWithPlayer(
 
   // Make sure we don't have any hold notes that didn't find a tail.
   for (int t = 0; t < out.GetNumTracks(); t++) {
-    NoteData::iterator begin = out.begin(t);
-    while (begin != out.end(t)) {
-      const TapNote& tn = begin->second;
+    out.EraseIf(t, [](const NoteData::RowTapNote& kv) {
+      const TapNote& tn = kv.second;
       if (tn.type_ == TapNoteType_HoldHead && tn.duration_ == MAX_NOTE_ROW) {
         LOG->UserLog(
             "", "",
             "While loading .sm/.ssc note data, there was an unmatched 2 at "
             "beat %f",
-            NoteRowToBeat(begin->first));
-        begin = out.RemoveTapNote(t, begin);
-      } else {
-        ++begin;
+            NoteRowToBeat(kv.first));
+        return true;
       }
-    }
+      return false;
+    });
   }
   out.RevalidateATIs(std::vector<int>(), false);
 }
@@ -1184,11 +1182,9 @@ void NoteDataUtil::RemoveQuads(
 void NoteDataUtil::RemoveSpecificTapNotes(
     NoteData& inout, TapNoteType tn, int start_index, int end_index) {
   for (int t = 0; t < inout.GetNumTracks(); t++) {
-    FOREACH_NONEMPTY_ROW_IN_TRACK_RANGE(inout, t, r, start_index, end_index) {
-      if (inout.GetTapNote(t, r).type_ == tn) {
-        inout.SetTapNote(t, r, TAP_EMPTY);
-      }
-    }
+    inout.EraseIfInRange(
+        t, start_index, end_index,
+        [tn](const NoteData::RowTapNote& kv) { return kv.second.type_ == tn; });
   }
   inout.RevalidateATIs(std::vector<int>(), false);
 }
@@ -1206,13 +1202,13 @@ void NoteDataUtil::RemoveLifts(
 void NoteDataUtil::RemoveFakes(
     NoteData& inout, const TimingData& timing_data, int start_index,
     int end_index) {
-  RemoveSpecificTapNotes(inout, TapNoteType_Fake, start_index, end_index);
   for (int t = 0; t < inout.GetNumTracks(); t++) {
-    FOREACH_NONEMPTY_ROW_IN_TRACK_RANGE(inout, t, r, start_index, end_index) {
-      if (!timing_data.IsJudgableAtRow(r)) {
-        inout.SetTapNote(t, r, TAP_EMPTY);
-      }
-    }
+    inout.EraseIfInRange(
+        t, start_index, end_index,
+        [&timing_data](const NoteData::RowTapNote& kv) {
+          return kv.second.type_ == TapNoteType_Fake ||
+                 !timing_data.IsJudgableAtRow(kv.first);
+        });
   }
   inout.RevalidateATIs(std::vector<int>(), false);
 }
@@ -1990,12 +1986,10 @@ void NoteDataUtil::SwapSides(NoteData& inout) {
 void NoteDataUtil::Little(NoteData& inout, int start_index, int end_index) {
   // filter out all non-quarter notes
   for (int t = 0; t < inout.GetNumTracks(); t++) {
-    FOREACH_NONEMPTY_ROW_IN_TRACK_RANGE(inout, t, i, start_index, end_index) {
-      if (i % ROWS_PER_BEAT == 0) {
-        continue;
-      }
-      inout.SetTapNote(t, i, TAP_EMPTY);
-    }
+    inout.EraseIfInRange(
+        t, start_index, end_index, [](const NoteData::RowTapNote& kv) {
+          return kv.first % ROWS_PER_BEAT != 0;
+        });
   }
   inout.RevalidateATIs(std::vector<int>(), false);
 }
@@ -2864,33 +2858,20 @@ void NoteDataUtil::DeleteRows(
 
 void NoteDataUtil::RemoveAllTapsOfType(
     NoteData& in_out, TapNoteType type_to_remove) {
-  /* Be very careful when deleting the tap notes. Erasing elements from maps
-   * using iterators invalidates only the iterator that is being erased. To that
-   * end, increment the iterator before deleting the elment of the map.
-   */
   for (int t = 0; t < in_out.GetNumTracks(); t++) {
-    for (NoteData::iterator iter = in_out.begin(t); iter != in_out.end(t);) {
-      if (iter->second.type_ == type_to_remove) {
-        iter = in_out.RemoveTapNote(t, iter);
-      } else {
-        ++iter;
-      }
-    }
+    in_out.EraseIf(t, [type_to_remove](const NoteData::RowTapNote& kv) {
+      return kv.second.type_ == type_to_remove;
+    });
   }
   in_out.RevalidateATIs(std::vector<int>(), false);
 }
 
 void NoteDataUtil::RemoveAllTapsExceptForType(
     NoteData& in_out, TapNoteType type_to_keep) {
-  /* Same as in RemoveAllTapsOfType(). */
   for (int t = 0; t < in_out.GetNumTracks(); t++) {
-    for (NoteData::iterator iter = in_out.begin(t); iter != in_out.end(t);) {
-      if (iter->second.type_ != type_to_keep) {
-        iter = in_out.RemoveTapNote(t, iter);
-      } else {
-        ++iter;
-      }
-    }
+    in_out.EraseIf(t, [type_to_keep](const NoteData::RowTapNote& kv) {
+      return kv.second.type_ != type_to_keep;
+    });
   }
   in_out.RevalidateATIs(std::vector<int>(), false);
 }
