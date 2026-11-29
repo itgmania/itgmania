@@ -104,7 +104,7 @@ static void GetUsedGameInputs(std::vector<GameInput>& game_inputs_out) {
 LightsManager* LIGHTSMAN =
     nullptr;  // global and accessible from anywhere in our program
 
-LightsManager::LightsManager() {
+LightsManager::LightsManager() : lights_mutex_("LightsMutex") {
   ZERO(secs_left_in_cabinet_light_blink_);
   ZERO(secs_left_in_game_button_blink_);
   ZERO(actor_lights_);
@@ -127,7 +127,6 @@ LightsManager::LightsManager() {
 
   SetLightsMode(LIGHTSMODE_ATTRACT);
 
-  lights_mutex_ = new RageEvent("LightsMutex");
   lights_thread_shutdown_ = false;
   lights_thread_.SetName("LightsManager thread");
   lights_thread_.Create(LightsManThread_Start, this);
@@ -135,13 +134,11 @@ LightsManager::LightsManager() {
 
 LightsManager::~LightsManager() {
   // tell the thread to quit.
-  if (lights_mutex_ != nullptr) {
-    lights_mutex_->Lock();
-    lights_thread_shutdown_ = true;
-    lights_mutex_->Signal();
-    lights_mutex_->Unlock();
-    lights_thread_.Wait();
-  }
+  lights_mutex_.Lock();
+  lights_thread_shutdown_ = true;
+  lights_mutex_.Signal();
+  lights_mutex_.Unlock();
+  lights_thread_.Wait();
 
   for (LightsDriver* iter : drivers_) {
     RageUtil::SafeDelete(iter);
@@ -151,15 +148,15 @@ LightsManager::~LightsManager() {
 
 int LightsManager::LightsManThreadMain() {
   while (!lights_thread_shutdown_) {
-    lights_mutex_->Lock();
+    lights_mutex_.Lock();
 
     // spin here until we get a light to push out.
     while (lights_queue_.empty() && !lights_thread_shutdown_) {
-      lights_mutex_->Wait();
+      lights_mutex_.Wait();
     }
 
     if (lights_thread_shutdown_) {
-      lights_mutex_->Unlock();
+      lights_mutex_.Unlock();
       break;
     }
 
@@ -167,7 +164,7 @@ int LightsManager::LightsManThreadMain() {
     LightsState push = lights_queue_.front();
     lights_queue_.pop();
 
-    lights_mutex_->Unlock();
+    lights_mutex_.Unlock();
 
     // push to all of the devices
     // could take time, it's why we are in at thread
@@ -546,10 +543,10 @@ void LightsManager::Update(float delta_time) {
   // only push to thread on changes.
   if (lights_state_ != prev_lights_state_) {
     // add lights state to queue.
-    lights_mutex_->Lock();
+    lights_mutex_.Lock();
     lights_queue_.push(lights_state_);
-    lights_mutex_->Signal();
-    lights_mutex_->Unlock();
+    lights_mutex_.Signal();
+    lights_mutex_.Unlock();
 
     prev_lights_state_ = std::move(lights_state_);
   }

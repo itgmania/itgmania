@@ -105,7 +105,9 @@ RageCompiledGeometry* RageDisplay_Null::CreateCompiledGeometry() {
   return new RageCompiledGeometryNull;
 }
 
-void RageDisplay_Null::DeleteCompiledGeometry(RageCompiledGeometry* p) {}
+void RageDisplay_Null::DeleteCompiledGeometry(RageCompiledGeometry* p) {
+  delete p;
+}
 
 /*
  * Copyright (c) 2004 Chris Danford, Glenn Maynard
