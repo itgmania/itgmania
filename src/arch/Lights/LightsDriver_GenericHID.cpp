@@ -323,8 +323,9 @@ void LightsDriver_GenericHID::WriteDevice(uint16_t out) {
 
   ssize_t result = libusb_control_transfer(
       device_handle_,
-      LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_CLASS |
-          LIBUSB_RECIPIENT_INTERFACE,
+      static_cast<uint8_t>(LIBUSB_ENDPOINT_OUT) |
+          static_cast<uint8_t>(LIBUSB_REQUEST_TYPE_CLASS) |
+          static_cast<uint8_t>(LIBUSB_RECIPIENT_INTERFACE),
       HID_SET_REPORT, HID_IFACE_OUT, 0, (unsigned char*)&data, expected,
       GENERICHID_TIMEOUT);
 
