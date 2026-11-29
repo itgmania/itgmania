@@ -421,6 +421,18 @@ void ThemeManager::SwitchThemeAndLanguage(
       "ThemeManager::SwitchThemeAndLanguage: \"%s\", \"%s\"",
       theme_name.c_str(), language.c_str());
 
+  ApplyThemeAndLanguage(
+      theme_name, language, pseudo_localize, force_theme_reload);
+}
+
+void ThemeManager::LoadFallbackTheme() {
+  ApplyThemeAndLanguage(
+      SpecialFiles::BASE_THEME_NAME, SpecialFiles::BASE_LANGUAGE, false);
+}
+
+void ThemeManager::ApplyThemeAndLanguage(
+    const std::string& theme_name, const std::string& language,
+    bool pseudo_localize, bool force_theme_reload) {
   bool nothing_changing = theme_name == cur_theme_name_ &&
                           language == cur_language_ &&
                           pseudo_localize_ == pseudo_localize;
