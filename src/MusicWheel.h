@@ -124,13 +124,14 @@ class MusicWheel : public WheelBase {
  private:
   // use getWheelItemsData instead of touching this one
   enum { INVALID, NEEDREFILTER, VALID } wheel_item_datas_status_[NUM_SortOrder];
+  std::vector<MusicWheelItemData> un_filtered_wheel_item_datas_[NUM_SortOrder];
+  MusicWheelItemData empty_section_item_;
   std::vector<MusicWheelItemData*> wheel_item_datas_[NUM_SortOrder];
-  std::vector<MusicWheelItemData*> un_filtered_wheel_item_datas_[NUM_SortOrder];
 
   void BuildWheelItemDatas(
-      std::vector<MusicWheelItemData*>& array_wheel_items, SortOrder so);
+      std::vector<MusicWheelItemData>& array_wheel_items, SortOrder so);
   void FilterWheelItemDatas(
-      std::vector<MusicWheelItemData*>& un_filtered_datas,
+      std::vector<MusicWheelItemData>& un_filtered_datas,
       std::vector<MusicWheelItemData*>& filtered_data, SortOrder so);
   void SetOpenSections(
       const std::string& parent_section, const std::string& section);

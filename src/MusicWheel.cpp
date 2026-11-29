@@ -271,17 +271,7 @@ void MusicWheel::BeginScreen() {
   }
 }
 
-MusicWheel::~MusicWheel() {
-  FOREACH_ENUM(SortOrder, so) {
-    std::vector<MusicWheelItemData*>::iterator i =
-        un_filtered_wheel_item_datas_[so].begin();
-    std::vector<MusicWheelItemData*>::iterator end =
-        un_filtered_wheel_item_datas_[so].end();
-    for (; i != end; ++i) {
-      delete *i;
-    }
-  }
-}
+MusicWheel::~MusicWheel() = default;
 
 void MusicWheel::ReloadSongList() {
   int song_idx_to_preserve = selection_;
@@ -577,7 +567,7 @@ void MusicWheel::GetSongList(std::vector<Song*>& array_songs, SortOrder so) {
 }
 
 void MusicWheel::BuildWheelItemDatas(
-    std::vector<MusicWheelItemData*>& array_wheel_item_datas, SortOrder so) {
+    std::vector<MusicWheelItemData>& array_wheel_item_datas, SortOrder so) {
   switch (so) {
     case SORT_MODE_MENU: {
       array_wheel_item_datas.clear();  // clear out the previous wheel items
@@ -596,7 +586,7 @@ void MusicWheel::BuildWheelItemDatas(
           continue;
         }
 
-        array_wheel_item_datas.push_back(new MusicWheelItemData(wid));
+        array_wheel_item_datas.push_back(std::move(wid));
       }
       break;
     }
@@ -838,14 +828,14 @@ void MusicWheel::BuildWheelItemDatas(
               section_color_index =
                   (section_color_index + 1) % NUM_SECTION_COLORS;
               // Add the section item
-              array_wheel_item_datas.push_back(new MusicWheelItemData(
+              array_wheel_item_datas.emplace_back(
                   WheelItemDataType_Section, nullptr, section_name, nullptr,
-                  nullptr, color_section, songs.size()));
+                  nullptr, color_section, songs.size());
               // Add all the songs in this section
               for (const auto& song : songs) {
-                array_wheel_item_datas.push_back(new MusicWheelItemData(
+                array_wheel_item_datas.emplace_back(
                     WheelItemDataType_Song, song, section_name, nullptr,
-                    nullptr, SONGMAN->GetSongColor(song), 0));
+                    nullptr, SONGMAN->GetSongColor(song), 0);
               }
             }
           }
@@ -860,15 +850,15 @@ void MusicWheel::BuildWheelItemDatas(
               section_color_index =
                   (section_color_index + 1) % NUM_SECTION_COLORS;
               // Add the section item
-              array_wheel_item_datas.push_back(new MusicWheelItemData(
+              array_wheel_item_datas.emplace_back(
                   WheelItemDataType_Section, nullptr,
                   ssprintf("%d", section_name), nullptr, nullptr, color_section,
-                  songs.size()));
+                  songs.size());
               // Add all the songs in this section
               for (const auto& song : songs) {
-                array_wheel_item_datas.push_back(new MusicWheelItemData(
+                array_wheel_item_datas.emplace_back(
                     WheelItemDataType_Song, song, ssprintf("%d", section_name),
-                    nullptr, nullptr, SONGMAN->GetSongColor(song), 0));
+                    nullptr, nullptr, SONGMAN->GetSongColor(song), 0);
               }
             }
           }
@@ -906,15 +896,15 @@ void MusicWheel::BuildWheelItemDatas(
                         : SECTION_COLORS.GetValue(section_color_index);
                 section_color_index =
                     (section_color_index + 1) % NUM_SECTION_COLORS;
-                array_wheel_item_datas.push_back(new MusicWheelItemData(
+                array_wheel_item_datas.emplace_back(
                     WheelItemDataType_Section, nullptr, this_section, nullptr,
-                    group, color_section, section_count));
+                    group, color_section, section_count);
                 last_section = this_section;
               }
             }
-            array_wheel_item_datas.push_back(new MusicWheelItemData(
+            array_wheel_item_datas.emplace_back(
                 WheelItemDataType_Song, p_song, last_section, nullptr, group,
-                SONGMAN->GetSongColor(p_song), 0));
+                SONGMAN->GetSongColor(p_song), 0);
           }
           break;
 
@@ -958,11 +948,11 @@ void MusicWheel::BuildWheelItemDatas(
                     SECTION_COLORS.GetValue(section_color_index);
                 section_color_index =
                     (section_color_index + 1) % NUM_SECTION_COLORS;
-                MusicWheelItemData* series_item = new MusicWheelItemData(
-                    WheelItemDataType_ParentSection, nullptr, series_name,
-                    nullptr, nullptr, series_color, series_song_count);
-                series_item->label_ = series_name;
-                array_wheel_item_datas.push_back(series_item);
+                MusicWheelItemData& series_item =
+                    array_wheel_item_datas.emplace_back(
+                        WheelItemDataType_ParentSection, nullptr, series_name,
+                        nullptr, nullptr, series_color, series_song_count);
+                series_item.label_ = series_name;
               }
 
               if (!have_last || group_name != last_group) {
@@ -975,15 +965,15 @@ void MusicWheel::BuildWheelItemDatas(
                     break;
                   }
                 }
-                array_wheel_item_datas.push_back(new MusicWheelItemData(
+                array_wheel_item_datas.emplace_back(
                     WheelItemDataType_Section, nullptr, group_name, nullptr,
                     group, SONGMAN->GetSongGroupColor(group_name),
-                    group_song_count, series_name));
+                    group_song_count, series_name);
               }
 
-              array_wheel_item_datas.push_back(new MusicWheelItemData(
+              array_wheel_item_datas.emplace_back(
                   WheelItemDataType_Song, p_song, group_name, nullptr, group,
-                  SONGMAN->GetSongColor(p_song), 0, series_name));
+                  SONGMAN->GetSongColor(p_song), 0, series_name);
 
               last_series = series_name;
               last_group = group_name;
@@ -993,9 +983,9 @@ void MusicWheel::BuildWheelItemDatas(
             for (unsigned i = 0; i < array_songs.size(); i++) {
               Song* p_song = array_songs[i];
               Group* group = SONGMAN->GetGroup(p_song);
-              array_wheel_item_datas.push_back(new MusicWheelItemData(
+              array_wheel_item_datas.emplace_back(
                   WheelItemDataType_Song, p_song, last_section, nullptr, group,
-                  SONGMAN->GetSongColor(p_song), 0));
+                  SONGMAN->GetSongColor(p_song), 0);
             }
           }
           break;
@@ -1027,15 +1017,15 @@ void MusicWheel::BuildWheelItemDatas(
                         : SECTION_COLORS.GetValue(section_color_index);
                 section_color_index =
                     (section_color_index + 1) % NUM_SECTION_COLORS;
-                array_wheel_item_datas.push_back(new MusicWheelItemData(
+                array_wheel_item_datas.emplace_back(
                     WheelItemDataType_Section, nullptr, this_section, nullptr,
-                    nullptr, color_section, section_count));
+                    nullptr, color_section, section_count);
                 last_section = this_section;
               }
             }
-            array_wheel_item_datas.push_back(new MusicWheelItemData(
+            array_wheel_item_datas.emplace_back(
                 WheelItemDataType_Song, p_song, last_section, nullptr, nullptr,
-                SONGMAN->GetSongColor(p_song), 0));
+                SONGMAN->GetSongColor(p_song), 0);
           }
           break;
       }
@@ -1043,9 +1033,9 @@ void MusicWheel::BuildWheelItemDatas(
       if (so != SORT_ROULETTE) {
         // todo: allow themers to change the order of the items. -aj
         if (SHOW_ROULETTE) {
-          array_wheel_item_datas.push_back(new MusicWheelItemData(
+          array_wheel_item_datas.emplace_back(
               WheelItemDataType_Roulette, nullptr, "", nullptr, nullptr,
-              ROULETTE_COLOR, 0));
+              ROULETTE_COLOR, 0);
         }
 
         // Only add WheelItemDataType_Random and WheelItemDataType_Portal if
@@ -1053,21 +1043,21 @@ void MusicWheel::BuildWheelItemDatas(
         bool found_any_song = false;
         for (unsigned i = 0;
              !found_any_song && i < array_wheel_item_datas.size(); i++) {
-          if (array_wheel_item_datas[i]->type_ == WheelItemDataType_Song) {
+          if (array_wheel_item_datas[i].type_ == WheelItemDataType_Song) {
             found_any_song = true;
           }
         }
 
         if (SHOW_RANDOM && found_any_song) {
-          array_wheel_item_datas.push_back(new MusicWheelItemData(
+          array_wheel_item_datas.emplace_back(
               WheelItemDataType_Random, nullptr, "", nullptr, nullptr,
-              RANDOM_COLOR, 0));
+              RANDOM_COLOR, 0);
         }
 
         if (SHOW_PORTAL && found_any_song) {
-          array_wheel_item_datas.push_back(new MusicWheelItemData(
+          array_wheel_item_datas.emplace_back(
               WheelItemDataType_Portal, nullptr, "", nullptr, nullptr,
-              PORTAL_COLOR, 0));
+              PORTAL_COLOR, 0);
         }
 
         // add custom wheel items
@@ -1087,7 +1077,7 @@ void MusicWheel::BuildWheelItemDatas(
             continue;
           }
 
-          array_wheel_item_datas.push_back(new MusicWheelItemData(wid));
+          array_wheel_item_datas.push_back(std::move(wid));
         }
       }
 
@@ -1099,9 +1089,9 @@ void MusicWheel::BuildWheelItemDatas(
             GAMESTATE->GetCurrentStyle(PLAYER_INVALID), p_song, steps);
 
         for (unsigned i = 0; i < array_wheel_item_datas.size(); i++) {
-          if (array_wheel_item_datas[i]->song_ == p_song) {
+          if (array_wheel_item_datas[i].song_ == p_song) {
             // Change the song color.
-            array_wheel_item_datas[i]->color_ = SONG_REAL_EXTRA_COLOR;
+            array_wheel_item_datas[i].color_ = SONG_REAL_EXTRA_COLOR;
             break;
           }
         }
@@ -1215,18 +1205,18 @@ void MusicWheel::BuildWheelItemDatas(
         {
           RageColor c = SECTION_COLORS.GetValue(section_color_index);
           section_color_index = (section_color_index + 1) % NUM_SECTION_COLORS;
-          array_wheel_item_datas.push_back(new MusicWheelItemData(
+          array_wheel_item_datas.emplace_back(
               WheelItemDataType_Section, nullptr, this_section, nullptr,
-              nullptr, c, 0));
+              nullptr, c, 0);
           last_section = this_section;
         }
 
         RageColor c = (course->group_name_.size() == 0)
                           ? course->GetColor()
                           : SONGMAN->GetCourseColor(course);
-        array_wheel_item_datas.push_back(new MusicWheelItemData(
+        array_wheel_item_datas.emplace_back(
             WheelItemDataType_Course, nullptr, this_section, course, nullptr, c,
-            0));
+            0);
       }
       break;
     }
@@ -1235,24 +1225,24 @@ void MusicWheel::BuildWheelItemDatas(
   }
 
   // init music status icons
-  for (MusicWheelItemData* WID : array_wheel_item_datas) {
-    if (WID->song_ != nullptr) {
-      WID->flags_.has_beginner_or1_meter_ =
-          WID->song_->IsEasy(
+  for (MusicWheelItemData& wid : array_wheel_item_datas) {
+    if (wid.song_ != nullptr) {
+      wid.flags_.has_beginner_or1_meter_ =
+          wid.song_->IsEasy(
               GAMESTATE->GetCurrentStyle(PLAYER_INVALID)->steps_type_) &&
           SHOW_EASY_FLAG;
-      WID->flags_.edits_ = false;
+      wid.flags_.edits_ = false;
       std::set<StepsType> steps_type;
-      SongUtil::GetPlayableStepsTypes(WID->song_, steps_type);
+      SongUtil::GetPlayableStepsTypes(wid.song_, steps_type);
       for (const StepsType& type : steps_type) {
-        WID->flags_.edits_ |= WID->song_->HasEdits(type);
+        wid.flags_.edits_ |= wid.song_->HasEdits(type);
       }
-      WID->flags_.stages_for_song_ =
-          GameState::GetNumStagesMultiplierForSong(WID->song_);
-    } else if (WID->course_ != nullptr) {
-      WID->flags_.has_beginner_or1_meter_ = false;
-      WID->flags_.edits_ = WID->course_->IsAnEdit();
-      WID->flags_.stages_for_song_ = 1;
+      wid.flags_.stages_for_song_ =
+          GameState::GetNumStagesMultiplierForSong(wid.song_);
+    } else if (wid.course_ != nullptr) {
+      wid.flags_.has_beginner_or1_meter_ = false;
+      wid.flags_.edits_ = wid.course_->IsAnEdit();
+      wid.flags_.stages_for_song_ = 1;
     }
   }
 }
@@ -1268,7 +1258,7 @@ void MusicWheel::readyWheelItemsData(SortOrder so) {
     return;
   }
 
-  std::vector<MusicWheelItemData*>& un_filtered_datas =
+  std::vector<MusicWheelItemData>& un_filtered_datas =
       un_filtered_wheel_item_datas_[so];
 
   if (wheel_item_datas_status_[so] == INVALID) {
@@ -1285,7 +1275,7 @@ void MusicWheel::readyWheelItemsData(SortOrder so) {
 }
 
 void MusicWheel::FilterWheelItemDatas(
-    std::vector<MusicWheelItemData*>& un_filtered_datas,
+    std::vector<MusicWheelItemData>& un_filtered_datas,
     std::vector<MusicWheelItemData*>& filtered_data, SortOrder so) {
   filtered_data.clear();
 
@@ -1295,7 +1285,7 @@ void MusicWheel::FilterWheelItemDatas(
    */
   bool found_any_song = false;
   for (unsigned i = 0; i < unfiltered_size; i++) {
-    if (un_filtered_datas[i]->type_ == WheelItemDataType_Song) {
+    if (un_filtered_datas[i].type_ == WheelItemDataType_Song) {
       found_any_song = true;
       break;
     }
@@ -1318,7 +1308,7 @@ void MusicWheel::FilterWheelItemDatas(
   /* Mark any songs that aren't playable in aiRemove. */
 
   for (unsigned i = 0; i < unfiltered_size; i++) {
-    MusicWheelItemData& wid = *un_filtered_datas[i];
+    MusicWheelItemData& wid = un_filtered_datas[i];
 
     /* If we have no songs, remove Random and Portal. */
     if (wid.type_ == WheelItemDataType_Random ||
@@ -1417,7 +1407,7 @@ void MusicWheel::FilterWheelItemDatas(
     if (remove[i]) {
       continue;
     }
-    filtered_data.push_back(un_filtered_datas[i]);
+    filtered_data.push_back(&un_filtered_datas[i]);
   }
 
   // Update the song count in each section header.
@@ -1478,9 +1468,10 @@ void MusicWheel::FilterWheelItemDatas(
 
   // If we've filtered all items, insert a dummy.
   if (filtered_data.empty()) {
-    filtered_data.push_back(new MusicWheelItemData(
+    empty_section_item_ = MusicWheelItemData(
         WheelItemDataType_Section, nullptr, EMPTY_STRING, nullptr, nullptr,
-        EMPTY_COLOR, 0));
+        EMPTY_COLOR, 0);
+    filtered_data.push_back(&empty_section_item_);
   }
 }
 
