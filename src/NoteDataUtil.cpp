@@ -141,51 +141,57 @@ static void LoadFromSMNoteDataStringWithPlayer(
 
       int track = 0;
       while (track < num_tracks && p < end_line) {
-        TapNote tn;
-        char ch = *p;
+        char ch = *p++;
+        if (ch == '0' && (p >= end_line || *p != '[')) {
+          track++;
+          continue;
+        }
 
+        TapNote tn;
         switch (ch) {
           case '0':
-            tn = TAP_EMPTY;
             break;
           case '1':
             tn = TAP_ORIGINAL_TAP;
             break;
           case '2':
           case '4':
-            // case 'N': // minefield
             tn = ch == '2' ? TAP_ORIGINAL_HOLD_HEAD : TAP_ORIGINAL_ROLL_HEAD;
-            /*
-            // upcoming code for minefields -aj
-            switch(ch)
-            {
-            case '2': tn = TAP_ORIGINAL_HOLD_HEAD; break;
-            case '4': tn = TAP_ORIGINAL_ROLL_HEAD; break;
-            case 'N': tn = TAP_ORIGINAL_MINE_HEAD; break;
-            }
-            */
 
             /* Set the hold note to have infinite length. We'll clamp
              * it when we hit the tail. */
             tn.duration_ = MAX_NOTE_ROW;
             break;
           case '3': {
-            // This is the end of a hold. Search for the beginning.
-            int head_row;
-            if (!out.IsHoldNoteAtRow(track, index, &head_row)) {
+            // This is the end of a hold. Search backwards from the end of the
+            // track.
+            bool found_head = false;
+            auto it = out.end(track);
+            const auto track_begin = out.begin(track);
+            while (it != track_begin) {
+              --it;
+              if (it->first >= index) {
+                continue;
+              }
+              const TapNoteType t = it->second.type_;
+              if (t == TapNoteType_AutoKeysound) {
+                continue;
+              }
+              if (t == TapNoteType_HoldHead &&
+                  it->second.duration_ == MAX_NOTE_ROW) {
+                it->second.duration_ = index - it->first;
+                found_head = true;
+              }
+              break;
+            }
+            if (!found_head) {
               int n = intptr_t(end_line) - intptr_t(begin_line);
               LOG->Warn("Unmatched 3 in \"%.*s\"", n, begin_line);
-            } else {
-              out.FindTapNote(track, head_row)->second.duration_ =
-                  index - head_row;
             }
 
             // This won't write tn, but keep parsing normally anyway.
             break;
           }
-          //				case 'm':
-          // Don't be loose with the definition.  Use only 'M' since
-          // that's what we've been writing to disk.  -Chris
           case 'M':
             tn = TAP_ORIGINAL_MINE;
             break;
@@ -206,35 +212,8 @@ static void LoadFromSMNoteDataStringWithPlayer(
              * due to invalid data. We should probably check for this when
              * we load SM data for the first time ... */
             // FAIL_M("Invalid data in SM");
-            tn = TAP_EMPTY;
             break;
         }
-
-        p++;
-        // We won't scan past the end of the line so these are safe to do.
-#if 0
-				// look for optional attack info (e.g. "{tipsy,50% drunk:15.2}")
-				if( *p == '{' )
-				{
-					p++;
-
-					char szModifiers[256] = "";
-					float fDurationSeconds = 0;
-					if( sscanf( p, "%255[^:]:%f}", szModifiers, &fDurationSeconds ) == 2 )	// not fatal if this fails due to malformed data
-					{
-						tn.type = TapNoteType_Attack;
-						tn.attack_modifiers_ = szModifiers;
-		 				tn.attack_duration_seconds_ = fDurationSeconds;
-					}
-
-					// skip past the '}'
-					while( p < endLine )
-					{
-						if( *(p++) == '}' )
-							break;
-					}
-				}
-#endif
 
         // look for optional keysound index (e.g. "[123]")
         if (*p == '[') {
@@ -253,23 +232,6 @@ static void LoadFromSMNoteDataStringWithPlayer(
             }
           }
         }
-
-#if 0
-				// look for optional item name (e.g. "<potion>"),
-				// where the name in the <> is a Lua function defined elsewhere
-				// (Data/ItemTypes.lua, perhaps?) -aj
-				if( *p == '<' )
-				{
-					p++;
-
-					// skip past the '>'
-					while( p < endLine )
-					{
-						if( *(p++) == '>' )
-							break;
-					}
-				}
-#endif
 
         /* Optimization: if we pass TAP_EMPTY, NoteData will do a search
          * to remove anything in this position.  We know that there's nothing
