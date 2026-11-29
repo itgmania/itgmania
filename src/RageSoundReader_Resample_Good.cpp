@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -351,7 +352,8 @@ int PolyphaseFilter::NumInputsForOutputSamples(
 namespace PolyphaseFilterCache {
 /* Cache filter data, and reuse it without copying.  All operations after
  * creation are const, so this doesn't cause thread-safety problems. */
-typedef std::map<std::pair<int, float>, PolyphaseFilter*> FilterMap;
+typedef std::map<std::pair<int, float>, std::unique_ptr<PolyphaseFilter>>
+    FilterMap;
 static RageMutex PolyphaseFiltersLock("PolyphaseFiltersLock");
 static FilterMap g_mapPolyphaseFilters;
 
@@ -363,7 +365,7 @@ const PolyphaseFilter* MakePolyphaseFilter(
   if (it != g_mapPolyphaseFilters.end()) {
     /* We already have a filter for this upsampling factor and cutoff; use it.
      */
-    PolyphaseFilter* polyphase = it->second;
+    const PolyphaseFilter* polyphase = it->second.get();
     PolyphaseFiltersLock.Unlock();
     return polyphase;
   }
@@ -374,13 +376,14 @@ const PolyphaseFilter* MakePolyphaseFilter(
   NormalizeVector(fir, win_size);
   MultiplyVector(&fir[0], &fir[win_size], (float)up_factor);
 
-  PolyphaseFilter* polyphase = new PolyphaseFilter(up_factor);
+  auto polyphase = std::make_unique<PolyphaseFilter>(up_factor);
   polyphase->Generate(fir);
   delete[] fir;
 
-  g_mapPolyphaseFilters[params] = polyphase;
+  const PolyphaseFilter* ret = polyphase.get();
+  g_mapPolyphaseFilters[params] = std::move(polyphase);
   PolyphaseFiltersLock.Unlock();
-  return polyphase;
+  return ret;
 }
 
 const PolyphaseFilter* FindNearestPolyphaseFilter(
@@ -396,7 +399,7 @@ const PolyphaseFilter* FindNearestPolyphaseFilter(
     --it;
   }
   ASSERT(it->first.first == up_factor);
-  PolyphaseFilter* polyphase = it->second;
+  const PolyphaseFilter* polyphase = it->second.get();
   PolyphaseFiltersLock.Unlock();
   return polyphase;
 }

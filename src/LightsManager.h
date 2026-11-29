@@ -132,7 +132,7 @@ class LightsManager {
 
   bool lights_thread_shutdown_;
   RageThread lights_thread_;
-  RageEvent* lights_mutex_;
+  RageEvent lights_mutex_;
   std::queue<LightsState> lights_queue_;
 
   int LightsManThreadMain();
