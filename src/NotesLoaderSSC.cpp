@@ -6,6 +6,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Attack.h"
@@ -358,7 +359,7 @@ void SetNoteAnnotations(StepsTagInfo& info) {
           values_per_player.size(), NUM_PlayerNumber);
       values_per_player.resize(NUM_PlayerNumber);
     }
-    info.steps_->SetNoteAnnotations(values_per_player);
+    info.steps_->SetNoteAnnotations(std::move(values_per_player));
   }
   info.ssc_format_ = true;
 }
@@ -402,7 +403,7 @@ void SetNpsPerMeasure(StepsTagInfo& info) {
                 return std::isfinite(f_value) ? f_value : 0.0f;
               }));
     }
-    info.steps_->SetNpsPerMeasure(nps_per_measures);
+    info.steps_->SetNpsPerMeasure(std::move(nps_per_measures));
   } else {
     // just recalc at time.
   }
@@ -429,7 +430,7 @@ void SetNotesPerMeasure(StepsTagInfo& info) {
             return static_cast<int>(std::strtol(value, nullptr, 10));
           }));
     }
-    info.steps_->SetNotesPerMeasure(notes_per_measures);
+    info.steps_->SetNotesPerMeasure(std::move(notes_per_measures));
   } else {
     // just recalc at time.
   }
@@ -453,7 +454,7 @@ void SetPeakNps(StepsTagInfo& info) {
          pn < values_per_player.size() && pn < NUM_PlayerNumber; pn++) {
       peak_nps.push_back(StringToFloat(values_per_player[pn]));
     }
-    info.steps_->SetPeakNps(peak_nps);
+    info.steps_->SetPeakNps(std::move(peak_nps));
   } else {
     // just recalc at time.
   }
@@ -463,7 +464,7 @@ void SetPeakNps(StepsTagInfo& info) {
 void SetGrooveStatsHash(StepsTagInfo& info) {
   if (info.for_load_edit_) {
     std::string value = (*info.params_)[1];
-    info.steps_->SetGrooveStatsHash(value);
+    info.steps_->SetGrooveStatsHash(std::move(value));
   }
   info.ssc_format_ = true;
 }
