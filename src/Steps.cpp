@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ColumnCues.h"
@@ -673,7 +674,7 @@ void Steps::SetDifficultyAndDescription(
     Difficulty dc, std::string description) {
   DeAutogen();
   difficulty_ = dc;
-  description_ = description;
+  description_ = std::move(description);
   if (GetDifficulty() == Difficulty_Edit) {
     MakeValidEditDescription(description_);
   }
@@ -681,12 +682,12 @@ void Steps::SetDifficultyAndDescription(
 
 void Steps::SetCredit(std::string credit) {
   DeAutogen();
-  credit_ = credit;
+  credit_ = std::move(credit);
 }
 
 void Steps::SetChartStyle(std::string chart_style) {
   DeAutogen();
-  chart_style_ = chart_style;
+  chart_style_ = std::move(chart_style);
 }
 
 bool Steps::MakeValidEditDescription(std::string& preferred_description) {
@@ -734,7 +735,7 @@ const std::string Steps::GetMusicPath() const {
 
 const std::string& Steps::GetMusicFile() const { return music_file_; }
 
-void Steps::SetMusicFile(const std::string& file) { music_file_ = file; }
+void Steps::SetMusicFile(std::string file) { music_file_ = std::move(file); }
 
 void Steps::SetRadarValues(const RadarValues v[NUM_PLAYERS]) {
   DeAutogen();
@@ -746,30 +747,29 @@ void Steps::SetTechCounts(const TechCounts ts[NUM_PLAYERS]) {
   std::copy(ts, ts + NUM_PLAYERS, tech_counts_);
 }
 
-void Steps::SetNoteAnnotations(
-    const std::vector<std::string>& note_annotations) {
+void Steps::SetNoteAnnotations(std::vector<std::string> note_annotations) {
   DeAutogen();
-  note_annotations_ = note_annotations;
+  note_annotations_ = std::move(note_annotations);
 }
 
-void Steps::SetNpsPerMeasure(std::vector<std::vector<float>>& nps_per_measure) {
+void Steps::SetNpsPerMeasure(std::vector<std::vector<float>> nps_per_measure) {
   DeAutogen();
-  nps_per_measure_.assign(nps_per_measure.begin(), nps_per_measure.end());
+  nps_per_measure_ = std::move(nps_per_measure);
 }
 
 void Steps::SetNotesPerMeasure(
-    std::vector<std::vector<int>>& notes_per_measure) {
+    std::vector<std::vector<int>> notes_per_measure) {
   DeAutogen();
-  notes_per_measure_.assign(notes_per_measure.begin(), notes_per_measure.end());
+  notes_per_measure_ = std::move(notes_per_measure);
 }
 
-void Steps::SetStreamBreakdown(std::vector<StreamBreakdown>& stream_breakdown) {
+void Steps::SetStreamBreakdown(std::vector<StreamBreakdown> stream_breakdown) {
   DeAutogen();
-  stream_breakdown_.assign(stream_breakdown.begin(), stream_breakdown.end());
+  stream_breakdown_ = std::move(stream_breakdown);
 }
 
-void Steps::SetPeakNps(std::vector<float>& peak_nps) {
-  peak_nps_.assign(peak_nps.begin(), peak_nps.end());
+void Steps::SetPeakNps(std::vector<float> peak_nps) {
+  peak_nps_ = std::move(peak_nps);
 }
 
 const std::string Steps::GetGrooveStatsHash() const {
@@ -879,8 +879,8 @@ std::string Steps::MinimizedChartString(const NoteData& note_data) {
   return minimized_note_data;
 }
 
-void Steps::SetGrooveStatsHash(const std::string& key) {
-  groove_stats_hash_ = key;
+void Steps::SetGrooveStatsHash(std::string key) {
+  groove_stats_hash_ = std::move(key);
 }
 
 void Steps::SetGrooveStatsHashVersion(int version) {

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Attack.h"
@@ -314,7 +315,7 @@ void ReadBackgroundChanges(Reader& r, std::vector<BackgroundChange>& changes) {
     c.start_beat_ = r.F32();
     c.rate_ = r.F32();
     c.transition_ = r.Str();
-    changes.push_back(c);
+    changes.push_back(std::move(c));
   }
 }
 
@@ -357,7 +358,7 @@ void ReadAttacks(
     a.on_ = r.Bool();
     a.global_ = r.Bool();
     a.show_in_attack_list_ = r.Bool();
-    attacks.push_back(a);
+    attacks.push_back(std::move(a));
   }
 }
 
@@ -565,9 +566,9 @@ void ReadSteps(Reader& r, Song& song) {
     for (uint32_t j = 0; j < measures && r.Ok(); ++j) {
       player_nps[j] = r.F32();
     }
-    nps.push_back(player_nps);
+    nps.push_back(std::move(player_nps));
   }
-  steps->SetNpsPerMeasure(nps);
+  steps->SetNpsPerMeasure(std::move(nps));
 
   std::vector<std::vector<int>> notes;
   const uint32_t notes_players = r.Count();
@@ -578,9 +579,10 @@ void ReadSteps(Reader& r, Song& song) {
     for (uint32_t j = 0; j < measures && r.Ok(); ++j) {
       player_notes[j] = r.I32();
     }
-    notes.push_back(player_notes);
+    notes.push_back(std::move(player_notes));
   }
-  steps->SetNotesPerMeasure(notes);
+  const size_t breakdown_count = notes.size();
+  steps->SetNotesPerMeasure(std::move(notes));
 
   std::vector<float> peak_nps;
   const uint32_t peak_count = r.Count();
@@ -588,10 +590,10 @@ void ReadSteps(Reader& r, Song& song) {
   for (uint32_t i = 0; i < peak_count && r.Ok(); ++i) {
     peak_nps.push_back(r.F32());
   }
-  steps->SetPeakNps(peak_nps);
+  steps->SetPeakNps(std::move(peak_nps));
 
-  std::vector<StreamBreakdown> breakdowns(notes.size());
-  for (size_t i = 0; i < notes.size() && r.Ok(); ++i) {
+  std::vector<StreamBreakdown> breakdowns(breakdown_count);
+  for (size_t i = 0; i < breakdown_count && r.Ok(); ++i) {
     StreamBreakdown& breakdown = breakdowns[i];
     for (std::string& text : breakdown.texts_) {
       text = r.Str();
@@ -599,7 +601,7 @@ void ReadSteps(Reader& r, Song& song) {
     breakdown.total_stream_measures_ = r.I32();
     breakdown.total_break_measures_ = r.I32();
   }
-  steps->SetStreamBreakdown(breakdowns);
+  steps->SetStreamBreakdown(std::move(breakdowns));
 
   const uint32_t annotation_count = r.Count();
   std::vector<std::string> annotations;
@@ -607,7 +609,7 @@ void ReadSteps(Reader& r, Song& song) {
   for (uint32_t i = 0; i < annotation_count && r.Ok(); ++i) {
     annotations.push_back(r.Str());
   }
-  steps->SetNoteAnnotations(annotations);
+  steps->SetNoteAnnotations(std::move(annotations));
 
   steps->SetGrooveStatsHash(r.Str());
   steps->SetGrooveStatsHashVersion(r.I32());
