@@ -25,6 +25,7 @@
 
 #include "archutils/Win32/ErrorStrings.h"
 #else
+#include <sys/stat.h>
 #endif
 
 /* Direct filesystem access: */
@@ -83,9 +84,9 @@ static RageFileObjDirect* MakeFileObjDirect(
     return nullptr;
   }
 
-#if defined(UNIX)
+#if !defined(_WIN32)
   struct stat st;
-  if (fstat(fd, &st) != -1 && (st.st_mode & S_IFDIR)) {
+  if (fstat(fd, &st) != -1 && S_ISDIR(st.st_mode)) {
     error = EISDIR;
     close(fd);
     return nullptr;
@@ -104,6 +105,21 @@ RageFileBasic* RageFileDriverDirect::Open(
 
   std::string path = raw_path;
   ASSERT(path.size() && path[0] == '/');
+
+  if ((mode & RageFile::READ) && !(mode & RageFile::WRITE)) {
+    // Fast path: try opening the exact path directly before consulting
+    // FilenameDB, avoiding directory enumeration and mutex contention when
+    // the casing already matches.
+    RageFileObjDirect* ret = MakeFileObjDirect(root_ + path, mode, error);
+    if (ret != nullptr || (error != ENOENT && error != ENOTDIR)) {
+      return ret;
+    }
+
+    if (!fdb_->ResolvePath(path) || path == raw_path) {
+      return nullptr;
+    }
+    return MakeFileObjDirect(root_ + path, mode, error);
+  }
 
   /* This partially resolves.  For example, if "abc/def" exists, and we're
    * opening "ABC/DEF/GHI/jkl/mno", this will resolve it to
