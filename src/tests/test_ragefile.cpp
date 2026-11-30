@@ -60,3 +60,26 @@ TEST_F(RageFileManagerCacheTest, ImplicitDirectoryCreationUpdatesCache) {
   ASSERT_NE(readFile.Read(data), -1);
   EXPECT_EQ(data, "hello");
 }
+
+TEST_F(RageFileManagerCacheTest, GetFileSizeMatchesWrittenBytes) {
+  for (int expected_size : {0, 17, 100000}) {
+    const std::string path =
+        std::string(kTestDir) + "size_" + std::to_string(expected_size);
+    {
+      RageFile out;
+      ASSERT_TRUE(out.Open(path, RageFile::WRITE));
+      std::string payload(expected_size, 'x');
+      ASSERT_EQ(out.Write(payload), expected_size);
+      out.Close();
+    }
+
+    RageFile in;
+    ASSERT_TRUE(in.Open(path, RageFile::READ));
+    EXPECT_EQ(in.GetFileSize(), expected_size);
+    if (expected_size > 5) {
+      ASSERT_EQ(in.Seek(5), 5);
+      EXPECT_EQ(in.GetFileSize(), expected_size);
+      EXPECT_EQ(in.Tell(), 5);
+    }
+  }
+}
