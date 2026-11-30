@@ -60,3 +60,47 @@ TEST_F(RageFileManagerCacheTest, ImplicitDirectoryCreationUpdatesCache) {
   ASSERT_NE(readFile.Read(data), -1);
   EXPECT_EQ(data, "hello");
 }
+
+TEST_F(RageFileManagerCacheTest, ReadStringFullPartialAndSeek) {
+  const std::string path = std::string(kTestDir) + "large.bin";
+  std::string payload(150000, '\0');
+  for (size_t i = 0; i < payload.size(); ++i) {
+    payload[i] = static_cast<char>((i * 31 + 7) & 0xFF);
+  }
+
+  {
+    RageFile out;
+    ASSERT_TRUE(out.Open(path, RageFile::WRITE));
+    ASSERT_EQ(out.Write(payload), static_cast<int>(payload.size()));
+    out.Close();
+  }
+
+  RageFile in;
+  ASSERT_TRUE(in.Open(path, RageFile::READ));
+  EXPECT_EQ(in.GetFileSize(), static_cast<int>(payload.size()));
+
+  // Full read into non-empty string clears prior contents and reaches EOF.
+  std::string data = "stale-data";
+  EXPECT_EQ(in.Read(data), static_cast<int>(payload.size()));
+  EXPECT_EQ(data, payload);
+  EXPECT_TRUE(in.AtEOF());
+
+  // Zero-byte read returns empty string.
+  ASSERT_EQ(in.Seek(100), 100);
+  EXPECT_EQ(in.Read(data, 0), 0);
+  EXPECT_TRUE(data.empty());
+  EXPECT_EQ(in.Tell(), 100);
+
+  // Partial read after Seek.
+  EXPECT_EQ(in.Read(data, 5000), 5000);
+  EXPECT_EQ(data, payload.substr(100, 5000));
+  EXPECT_FALSE(in.AtEOF());
+
+  // Read more bytes than remaining.
+  ASSERT_EQ(
+      in.Seek(static_cast<int>(payload.size()) - 25),
+      static_cast<int>(payload.size()) - 25);
+  EXPECT_EQ(in.Read(data, 100), 25);
+  EXPECT_EQ(data, payload.substr(payload.size() - 25));
+  EXPECT_TRUE(in.AtEOF());
+}
