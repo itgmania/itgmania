@@ -161,9 +161,39 @@ int RageFileObj::Read(void* buffer, size_t bytes) {
 }
 
 int RageFileObj::Read(std::string& buffer, int bytes) {
-  buffer.reserve(bytes != -1 ? bytes : this->GetFileSize());
+  buffer.clear();
+  if (bytes == 0) {
+    return 0;
+  }
+
+  const int file_size = this->GetFileSize();
+  const int pos = this->Tell();
+  int target = -1;
+  if (file_size >= 0 && pos >= 0 && file_size >= pos) {
+    const int remaining = file_size - pos;
+    target = (bytes != -1) ? std::min(bytes, remaining) : remaining;
+  }
 
   int ret = 0;
+  if (target > 0) {
+    buffer.resize(target);
+    while (ret < target) {
+      const int got = Read(&buffer[ret], target - ret);
+      if (got == 0) {
+        break;
+      }
+      if (got == -1) {
+        buffer.clear();
+        return -1;
+      }
+      ret += got;
+    }
+    buffer.resize(ret);
+    if ((bytes != -1 && ret >= bytes) || eof_) {
+      return ret;
+    }
+  }
+
   char buf[4096];
   while (bytes == -1 || ret < bytes) {
     int to_read = sizeof(buf);
@@ -176,14 +206,13 @@ int RageFileObj::Read(std::string& buffer, int bytes) {
       break;
     }
     if (got == -1) {
+      buffer.clear();
       return -1;
     }
 
     buffer.append(buf, got);
     ret += got;
   }
-
-  buffer.erase(buffer.begin() + ret, buffer.end());
 
   return ret;
 }
