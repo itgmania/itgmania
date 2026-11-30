@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Attack.h"
@@ -127,8 +128,8 @@ class Steps {
   std::string GetChartName() const {
     return parent_ ? Real()->GetChartName() : this->chart_name_;
   }
-  void SetChartName(const std::string name) { this->chart_name_ = name; }
-  void SetFilename(std::string fn) { filename_ = fn; }
+  void SetChartName(std::string name) { this->chart_name_ = std::move(name); }
+  void SetFilename(std::string fn) { filename_ = std::move(fn); }
   std::string GetFilename() const { return filename_; }
   void SetSavedToDisk(bool b) {
     DeAutogen();
@@ -139,7 +140,7 @@ class Steps {
     SetDifficultyAndDescription(dc, GetDescription());
   }
   void SetDescription(std::string description) {
-    SetDifficultyAndDescription(this->GetDifficulty(), description);
+    SetDifficultyAndDescription(this->GetDifficulty(), std::move(description));
   }
   void SetDifficultyAndDescription(Difficulty dc, std::string description);
   void SetCredit(std::string credit);
@@ -162,12 +163,12 @@ class Steps {
   void SetMeter(int meter);
   void SetRadarValues(const RadarValues v[NUM_PLAYERS]);
   void SetTechCounts(const TechCounts ts[NUM_PLAYERS]);
-  void SetNpsPerMeasure(std::vector<std::vector<float>>& nps_per_measure);
-  void SetNotesPerMeasure(std::vector<std::vector<int>>& notes_per_measure);
-  void SetStreamBreakdown(std::vector<StreamBreakdown>& stream_breakdown);
-  void SetNoteAnnotations(const std::vector<std::string>& note_annotations);
-  void SetPeakNps(std::vector<float>& peak_nps);
-  void SetGrooveStatsHash(const std::string& key);
+  void SetNpsPerMeasure(std::vector<std::vector<float>> nps_per_measure);
+  void SetNotesPerMeasure(std::vector<std::vector<int>> notes_per_measure);
+  void SetStreamBreakdown(std::vector<StreamBreakdown> stream_breakdown);
+  void SetNoteAnnotations(std::vector<std::string> note_annotations);
+  void SetPeakNps(std::vector<float> peak_nps);
+  void SetGrooveStatsHash(std::string key);
   void SetGrooveStatsHashVersion(int version);
   float PredictMeter() const;
 
@@ -252,7 +253,7 @@ class Steps {
   const std::string GetMusicPath() const;  // Returns the path for loading.
   const std::string& GetMusicFile()
       const;  // Returns the filename for the simfile.
-  void SetMusicFile(const std::string& file);
+  void SetMusicFile(std::string file);
 
   // Lua
   void PushSelf(lua_State* L);
