@@ -48,6 +48,12 @@ class AdjustSync {
   static int autosync_offset_sample_;
   static float standard_deviation_;
 
+  // After collecting the kOffsetSampleCount samples to adjust sync,
+  // throw away kOffsetSampleOutlierDiscardCount with the largest
+  // offsets prior to calculating mean and std_dev. This is to minimize
+  // the effects of having a bad step or two during the autosync.
+  static const int kOffsetSampleOutlierDiscardCount = 2;
+
   // Measured in seconds.  If the average error is too high, we
   // reject the recorded data for the Least Squares Regression.
   static const float kErrorTooHigh;
