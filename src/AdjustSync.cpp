@@ -35,6 +35,7 @@
 
 #include "AdjustSync.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -190,10 +191,23 @@ void AdjustSync::HandleSongEnd() {
 }
 
 void AdjustSync::AutosyncOffset() {
-  const float mean =
+  // Sort the offsets in descending order by their absolute difference
+  // from the mean. The first kOffsetSampleOutlierDiscardCount will
+  // be discarded when calculating the final mean and stddev below.
+  const float initial_mean =
       calc_mean(autosync_offset_, autosync_offset_ + kOffsetSampleCount);
-  const float stddev =
-      calc_stddev(autosync_offset_, autosync_offset_ + kOffsetSampleCount);
+  std::sort(
+      autosync_offset_, autosync_offset_ + kOffsetSampleCount,
+      [initial_mean](float a, float b) {
+        return std::abs(a - initial_mean) > std::abs(b - initial_mean);
+      });
+
+  const float mean = calc_mean(
+      autosync_offset_ + kOffsetSampleOutlierDiscardCount,
+      autosync_offset_ + kOffsetSampleCount);
+  const float stddev = calc_stddev(
+      autosync_offset_ + kOffsetSampleOutlierDiscardCount,
+      autosync_offset_ + kOffsetSampleCount);
 
   AutosyncType type = GAMESTATE->song_options_.GetCurrent().autosync_type_;
 
