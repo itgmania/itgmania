@@ -311,6 +311,11 @@ void LightsDriver_GenericHID::CloseDevice() {
   device_handle_ = NULL;
 }
 
+constexpr uint8_t bm_request_type =
+    static_cast<uint8_t>(LIBUSB_ENDPOINT_OUT) |
+    static_cast<uint8_t>(LIBUSB_REQUEST_TYPE_CLASS) |
+    static_cast<uint8_t>(LIBUSB_RECIPIENT_INTERFACE);
+
 void LightsDriver_GenericHID::WriteDevice(uint16_t out) {
   if (!device_handle_) {
     return;
@@ -322,11 +327,8 @@ void LightsDriver_GenericHID::WriteDevice(uint16_t out) {
   int expected = sizeof(data);
 
   ssize_t result = libusb_control_transfer(
-      device_handle_,
-      LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_CLASS |
-          LIBUSB_RECIPIENT_INTERFACE,
-      HID_SET_REPORT, HID_IFACE_OUT, 0, (unsigned char*)&data, expected,
-      GENERICHID_TIMEOUT);
+      device_handle_, bm_request_type, HID_SET_REPORT, HID_IFACE_OUT, 0,
+      (unsigned char*)&data, expected, GENERICHID_TIMEOUT);
 
   if (result != expected) {
     LOG->Warn(
