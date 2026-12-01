@@ -34,7 +34,8 @@ class RageFileDriverDirectReadOnly : public RageFileDriverDirect {
 
 class RageFileObjDirect : public RageFileObj {
  public:
-  RageFileObjDirect(const std::string& path, int fd, int mode);
+  RageFileObjDirect(
+      const std::string& path, int fd, int mode, int file_size = -1);
   virtual ~RageFileObjDirect();
   virtual int ReadInternal(void* buffer, size_t bytes);
   virtual int WriteInternal(const void* buffer, size_t bytes);
@@ -50,6 +51,7 @@ class RageFileObjDirect : public RageFileObj {
 
   int fd_;
   int mode_;
+  int file_size_;
   std::string path_; /* for Copy */
 
   /*

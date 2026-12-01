@@ -25,6 +25,7 @@
 
 #include "archutils/Win32/ErrorStrings.h"
 #else
+#include <sys/stat.h>
 #endif
 
 /* Direct filesystem access: */
@@ -83,16 +84,22 @@ static RageFileObjDirect* MakeFileObjDirect(
     return nullptr;
   }
 
-#if defined(UNIX)
+  int file_size = -1;
+#if !defined(_WIN32)
   struct stat st;
-  if (fstat(fd, &st) != -1 && (st.st_mode & S_IFDIR)) {
-    error = EISDIR;
-    close(fd);
-    return nullptr;
+  if (fstat(fd, &st) != -1) {
+    if (S_ISDIR(st.st_mode)) {
+      error = EISDIR;
+      close(fd);
+      return nullptr;
+    }
+    if ((mode & RageFile::READ) && S_ISREG(st.st_mode)) {
+      file_size = static_cast<int>(st.st_size);
+    }
   }
 #endif
 
-  return new RageFileObjDirect(path, fd, mode);
+  return new RageFileObjDirect(path, fd, mode, file_size);
 }
 
 RageFileBasic* RageFileDriverDirect::Open(
@@ -242,11 +249,12 @@ bool RageFileDriverDirectReadOnly::Remove(const std::string& /* sPath */) {
 
 static const unsigned int BUFSIZE = 1024 * 64;
 RageFileObjDirect::RageFileObjDirect(
-    const std::string& path, int fd, int mode) {
+    const std::string& path, int fd, int mode, int file_size) {
   path_ = path;
   fd_ = fd;
   write_failed_ = false;
   mode_ = mode;
+  file_size_ = file_size;
   ASSERT(fd_ != -1);
 
   if (mode_ & RageFile::WRITE) {
@@ -440,6 +448,15 @@ int RageFileObjDirect::SeekInternal(int offset) {
 }
 
 int RageFileObjDirect::GetFileSize() const {
+  if (file_size_ >= 0) {
+    return file_size_;
+  }
+#if !defined(_WIN32)
+  struct stat st;
+  if (fstat(fd_, &st) != -1 && S_ISREG(st.st_mode)) {
+    return static_cast<int>(st.st_size);
+  }
+#endif
   const int old_pos = (int)DoLseek(fd_, 0, SEEK_CUR);
   ASSERT_M(
       old_pos != -1, ssprintf("\"%s\": %s", path_.c_str(), strerror(errno)));
