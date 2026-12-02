@@ -36,13 +36,15 @@ void TechCounts::CalculateTechCountsFromRows(
     const std::vector<StepParity::Row>& rows,
     const StepParity::StageLayout* layout, TechCounts& out,
     std::vector<NoteAnnotation>& annotations_out) {
+  annotations_out.reserve(annotations_out.size() + rows.size());
   for (unsigned long i = 0; i < rows.size(); i++) {
-    NoteAnnotation annotation;
+    NoteAnnotation& annotation = annotations_out.emplace_back();
     const StepParity::Row& current_row = rows[i];
     annotation.beat_ = current_row.beat_;
-    annotation.where_the_feet_are_.assign(
-        current_row.where_the_feet_are_.begin(),
-        current_row.where_the_feet_are_.end());
+    for (int f = 0; f < StepParity::NUM_Foot; f++) {
+      annotation.where_the_feet_are_[f] =
+          static_cast<int8_t>(current_row.where_the_feet_are_[f]);
+    }
 
     // Check for brackets
     if (current_row.note_count_ >= 2) {
@@ -65,7 +67,6 @@ void TechCounts::CalculateTechCountsFromRows(
 
     // If this is the first row, none of the other tech counts are applicable
     if (i == 0) {
-      annotations_out.push_back(annotation);
       continue;
     }
 
@@ -236,7 +237,6 @@ void TechCounts::CalculateTechCountsFromRows(
         }
       }
     }
-    annotations_out.push_back(annotation);
   }
 }
 
