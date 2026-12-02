@@ -94,7 +94,6 @@ NoteAnnotation DeserializeAnnotation(const uint8_t* buf) {
   offset += 4;
 
   // 5 bytes: whereTheFeetAre
-  ann.where_the_feet_are_.resize(5);
   for (int i = 0; i < 5; i++) {
     ann.where_the_feet_are_[i] = static_cast<int8_t>(buf[offset++]);
   }
