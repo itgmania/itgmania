@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "StepParityDatastructs.h"
+#include "StepParity.h"
 #include "TechCountsCategory.h"
 
 struct NoteAnnotation {

@@ -9,7 +9,7 @@
 #include "LuaBinding.h"
 #include "LuaManager.h"
 #include "RageUtil.h"
-#include "StepParityDatastructs.h"
+#include "StepParity.h"
 
 // 0.176 ~= 1/8th at 175bpm
 // Anything slower isn't counted as a jack
@@ -41,10 +41,7 @@ void TechCounts::CalculateTechCountsFromRows(
     NoteAnnotation& annotation = annotations_out.emplace_back();
     const StepParity::Row& current_row = rows[i];
     annotation.beat_ = current_row.beat_;
-    for (int f = 0; f < StepParity::NUM_Foot; f++) {
-      annotation.where_the_feet_are_[f] =
-          static_cast<int8_t>(current_row.where_the_feet_are_[f]);
-    }
+    annotation.where_the_feet_are_ = current_row.where_the_feet_are_;
 
     // Check for brackets
     if (current_row.note_count_ >= 2) {
@@ -84,7 +81,7 @@ void TechCounts::CalculateTechCountsFromRows(
 
     // Check for jacks and doublesteps
     if (current_row.note_count_ == 1 && previous_row.note_count_ == 1) {
-      for (StepParity::Foot foot : StepParity::FEET) {
+      for (StepParity::Foot foot : StepParity::ALL_FEET) {
         if (current_row.where_the_feet_are_[foot] ==
                 StepParity::INVALID_COLUMN ||
             previous_row.where_the_feet_are_[foot] ==

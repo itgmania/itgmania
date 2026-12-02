@@ -78,9 +78,7 @@ list(APPEND SM_DATA_NOTEDATA_SRC
             "TechCountsCategory.cpp"
             "MeasureInfo.cpp"
             "StreamBreakdown.cpp"
-            "StepParityGenerator.cpp"
-            "StepParityDatastructs.cpp"
-            "StepParityCost.cpp")
+            "StepParity.cpp")
 
 list(APPEND SM_DATA_NOTEDATA_HPP
             "NoteAnnotation.h"
@@ -92,9 +90,7 @@ list(APPEND SM_DATA_NOTEDATA_HPP
             "TechCountsCategory.h"
             "MeasureInfo.h"
             "StreamBreakdown.h"
-            "StepParityGenerator.h"
-            "StepParityDatastructs.h"
-            "StepParityCost.h")
+            "StepParity.h")
 
 source_group("Data Structures\\\\Note Data"
              FILES

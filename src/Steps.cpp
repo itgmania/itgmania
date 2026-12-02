@@ -31,8 +31,7 @@
 #include "RageUtil.h"
 #include "Song.h"
 #include "StdString.h"
-#include "StepParityDatastructs.h"
-#include "StepParityGenerator.h"
+#include "StepParity.h"
 #include "StepsUtil.h"
 #include "TechCounts.h"
 #include "TimingData.h"
@@ -44,78 +43,6 @@
 
 // For hashing hart keys - Mina
 #include "CryptManager.h"
-
-// Constructing a StageLayout pre-generates every foot placement permutation,
-// which is expensive, so each layout is built once on first use.
-// (yes it is thread safe)
-static const StepParity::StageLayout* getLayout(StepsType ty) {
-  switch (ty) {
-    case StepsType_dance_single: {
-      static const StepParity::StageLayout kLayout(
-          StepsType_dance_single,
-          {
-              {0, 1},  // Left
-              {1, 0},  // Down
-              {1, 2},  // Up
-              {2, 1}   // Right
-          },
-          {2}, {1}, {0, 3});
-      return &kLayout;
-    }
-
-    case StepsType_dance_couple: {
-      static const StepParity::StageLayout kLayout(
-          StepsType_dance_couple,
-          {
-              {0, 1},  // Left
-              {1, 0},  // Down
-              {1, 2},  // Up
-              {2, 1}   // Right
-          },
-          {2}, {1}, {0, 3});
-      return &kLayout;
-    }
-
-    case StepsType_dance_double: {
-      static const StepParity::StageLayout kLayout(
-          StepsType_dance_double,
-          {
-              {0, 1},  // P1 Left
-              {1, 0},  // P1 Down
-              {1, 2},  // P1 Up
-              {2, 1},  // P1 Right
-
-              {3, 1},  // P2 Left
-              {4, 0},  // P2 Down
-              {4, 2},  // P2 Up
-              {5, 1}   // P2 Right
-          },
-          {2, 6}, {1, 5}, {0, 3, 4, 7});
-      return &kLayout;
-    }
-
-    case StepsType_dance_routine: {
-      static const StepParity::StageLayout kLayout(
-          StepsType_dance_routine,
-          {
-              {0, 1},  // P1 Left
-              {1, 0},  // P1 Down
-              {1, 2},  // P1 Up
-              {2, 1},  // P1 Right
-
-              {3, 1},  // P2 Left
-              {4, 0},  // P2 Down
-              {4, 2},  // P2 Up
-              {5, 1}   // P2 Right
-          },
-          {2, 6}, {1, 5}, {0, 3, 4, 7});
-      return &kLayout;
-    }
-
-    default:
-      return nullptr;
-  }
-}
 
 static const char* DisplayBPMNames[] = {
     "Actual",
@@ -478,7 +405,8 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
   FOREACH_PlayerNumber(pn) tech_counts_[pn].Zero();
   note_annotations_.clear();
 
-  const StepParity::StageLayout* layout = getLayout(this->steps_type_);
+  const StepParity::StageLayout* layout =
+      StepParity::GetStageLayout(this->steps_type_);
   // If we don't have a valid layout for this StepsType, then don't even
   // bother
   if (layout == nullptr) {
@@ -486,35 +414,29 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
   }
   TimingData* timing = this->GetTimingData();
 
-  std::vector<NoteData> split_note_data;
-  if (NoteDataUtil::SplitCompositeOrStackedNoteData(
-          temp_note_data, split_note_data, steps_type_)) {
-    FOREACH_PlayerNumber(pn) {
-      StepParity::StepParityGenerator gen{layout, timing};
-      gen.analyzeNoteData(split_note_data[pn]);
-
-      std::vector<NoteAnnotation> temp_note_annotations;
-      TechCounts::CalculateTechCountsFromRows(
-          gen.rows_, layout, tech_counts_[pn], temp_note_annotations);
-
-      note_annotations_.push_back(
-          temp_note_annotations.empty()
-              ? std::string()
-              : NoteAnnotation::ToString(temp_note_annotations));
-    }
-  } else {
-    StepParity::StepParityGenerator gen{layout, timing};
-    gen.analyzeNoteData(temp_note_data);
+  auto analyze_player = [&](const NoteData& note_data, TechCounts& out) {
+    std::vector<StepParity::Row> rows =
+        StepParity::Analyze(*layout, note_data, *timing);
 
     std::vector<NoteAnnotation> temp_note_annotations;
     TechCounts::CalculateTechCountsFromRows(
-        gen.rows_, layout, tech_counts_[0], temp_note_annotations);
-    std::fill_n(tech_counts_ + 1, NUM_PLAYERS - 1, tech_counts_[0]);
+        rows, layout, out, temp_note_annotations);
 
     note_annotations_.push_back(
         temp_note_annotations.empty()
             ? std::string()
             : NoteAnnotation::ToString(temp_note_annotations));
+  };
+
+  std::vector<NoteData> split_note_data;
+  if (NoteDataUtil::SplitCompositeOrStackedNoteData(
+          temp_note_data, split_note_data, steps_type_)) {
+    FOREACH_PlayerNumber(pn) {
+      analyze_player(split_note_data[pn], tech_counts_[pn]);
+    }
+  } else {
+    analyze_player(temp_note_data, tech_counts_[0]);
+    std::fill_n(tech_counts_ + 1, NUM_PLAYERS - 1, tech_counts_[0]);
   }
 }
 
@@ -1168,7 +1090,7 @@ class LunaSteps : public Luna<Steps> {
       lua_pushstring(L, "footPlacement");
       lua_createtable(L, 0, 0);
       int col_index = 1;
-      for (StepParity::Foot f : StepParity::FEET) {
+      for (StepParity::Foot f : StepParity::ALL_FEET) {
         if (rows[i].where_the_feet_are_[f] != StepParity::INVALID_COLUMN) {
           lua_pushnumber(L, rows[i].where_the_feet_are_[f] + 1);
           Enum::Push(L, f);
