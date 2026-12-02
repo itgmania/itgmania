@@ -47,7 +47,6 @@
 #include "RageTextureManager.h"
 #include "RageThreads.h"
 #include "RageUtil.h"
-#include "RageUtil_AutoPtr.h"
 #include "SongCacheBinary.h"
 #include "SongCacheIndex.h"
 #include "SongManager.h"
@@ -82,11 +81,6 @@ static std::vector<std::string> GetImageCacheDirs() {
 }
 
 Song::Song() {
-  FOREACH_BackgroundLayer(i) background_changes_[i] =
-      AutoPtrCopyOnWrite<VBackgroundChange>(new VBackgroundChange);
-  foreground_changes_ =
-      AutoPtrCopyOnWrite<VBackgroundChange>(new VBackgroundChange);
-
   loaded_from_profile_ = ProfileSlot_Invalid;
   version_ = STEPFILE_VERSION_NUMBER;
   music_sample_start_seconds_ = -1;
@@ -1588,17 +1582,17 @@ bool Song::HasPreviewVid() const {
 
 const std::vector<BackgroundChange>& Song::GetBackgroundChanges(
     BackgroundLayer bl) const {
-  return *(background_changes_[bl]);
+  return background_changes_[bl];
 }
 std::vector<BackgroundChange>& Song::GetBackgroundChanges(BackgroundLayer bl) {
-  return *(background_changes_[bl].Get());
+  return background_changes_[bl];
 }
 
 const std::vector<BackgroundChange>& Song::GetForegroundChanges() const {
-  return *foreground_changes_;
+  return foreground_changes_;
 }
 std::vector<BackgroundChange>& Song::GetForegroundChanges() {
-  return *foreground_changes_.Get();
+  return foreground_changes_;
 }
 
 // We want to return a filename, We use this function for that.

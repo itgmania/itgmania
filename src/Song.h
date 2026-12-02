@@ -7,19 +7,18 @@
 #include <vector>
 
 #include "Attack.h"
+#include "BackgroundUtil.h"
 #include "Difficulty.h"
 #include "EnumHelper.h"
 #include "GameConstantsAndTypes.h"
 #include "RageTypes.h"
 #include "RageUtil.h"
-#include "RageUtil_AutoPtr.h"
 #include "Steps.h"
 #include "TimingData.h"
 
 class Style;
 class StepsID;
 struct lua_State;
-struct BackgroundChange;
 
 void FixupPath(std::string& path, const std::string& song_path);
 std::string GetSongAssetPath(std::string path, const std::string& song_path);
@@ -308,8 +307,6 @@ class Song {
   void SetLastSecondNoOffset(const float f);
   void SetSpecifiedLastSecond(const float f);
 
-  typedef std::vector<BackgroundChange> VBackgroundChange;
-
  private:
   /** @brief The first second that a note is hit. */
   float first_second_;
@@ -319,17 +316,12 @@ class Song {
   float specified_last_second_;
   /**
    * @brief The background changes (sorted by layer) that are for this Song.
-   * This uses an AutoPtr instead of a raw pointer so that the
-   * auto gen'd copy constructor works correctly.
    * This must be sorted before gameplay. */
-  AutoPtrCopyOnWrite<VBackgroundChange>
-      background_changes_[NUM_BackgroundLayer];
+  std::vector<BackgroundChange> background_changes_[NUM_BackgroundLayer];
   /**
    * @brief The foreground changes that are for this Song.
-   * This uses an AutoPtr instead of a raw pointer so that the
-   * auto gen'd copy constructor works correctly.
    * This must be sorted before gameplay. */
-  AutoPtrCopyOnWrite<VBackgroundChange> foreground_changes_;
+  std::vector<BackgroundChange> foreground_changes_;
 
   void TidyUpData(
       bool from_cache, const std::set<std::string>& blacklisted_images);
