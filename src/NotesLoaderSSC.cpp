@@ -346,23 +346,6 @@ void SetTechCounts(StepsTagInfo& info) {
   info.ssc_format_ = true;
 }
 
-void SetNoteAnnotations(StepsTagInfo& info) {
-  if (info.for_load_edit_) {
-    std::vector<std::string> values_per_player;
-    split((*info.params_)[1], "|", values_per_player, true);
-
-    if (values_per_player.size() > NUM_PlayerNumber) {
-      LOG->Warn(
-          "#NOTEANNOTATIONS has more sections (%zu) than possible number of "
-          "players (%d)!",
-          values_per_player.size(), NUM_PlayerNumber);
-      values_per_player.resize(NUM_PlayerNumber);
-    }
-    info.steps_->SetNoteAnnotations(values_per_player);
-  }
-  info.ssc_format_ = true;
-}
-
 template <typename T, typename Convert>
 static std::vector<T> ParseMeasureValues(
     const std::string& value, Convert convert) {
@@ -685,7 +668,6 @@ struct ssc_parser_helper_t {
     steps_tag_handlers_["NPSPERMEASURE"] = &SetNpsPerMeasure;
     steps_tag_handlers_["NOTESPERMEASURE"] = &SetNotesPerMeasure;
     steps_tag_handlers_["PEAKNPS"] = &SetPeakNps;
-    steps_tag_handlers_["NOTEANNOTATIONS"] = &SetNoteAnnotations;
     steps_tag_handlers_["GROOVESTATSHASH"] = &SetGrooveStatsHash;
     steps_tag_handlers_["GROOVESTATSHASHVERSION"] = &SetGrooveStatsHashVersion;
 

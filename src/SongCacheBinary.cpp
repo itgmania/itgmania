@@ -49,6 +49,10 @@ class Writer {
     U32(static_cast<uint32_t>(s.size()));
     buf_.append(s);
   }
+  void Bytes(const std::vector<uint8_t>& bytes) {
+    U32(static_cast<uint32_t>(bytes.size()));
+    buf_.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  }
 
   const std::string& Data() const { return buf_; }
 
@@ -98,6 +102,17 @@ class Reader {
     std::string s(pos_, size);
     pos_ += size;
     return s;
+  }
+  std::vector<uint8_t> Bytes() {
+    uint32_t size = U32();
+    if (!Ok() || size > Remaining()) {
+      failed_ = true;
+      return {};
+    }
+    const auto* begin = reinterpret_cast<const uint8_t*>(pos_);
+    std::vector<uint8_t> bytes(begin, begin + size);
+    pos_ += size;
+    return bytes;
   }
 
   // Reads a field count.
@@ -508,11 +523,11 @@ void WriteSteps(Writer& w, const Steps& steps) {
     w.I32(breakdown.total_break_measures_);
   }
 
-  const std::vector<std::string>& annotations =
-      steps.GetNoteAnnotationStrings();
+  const std::vector<std::vector<uint8_t>>& annotations =
+      steps.GetNoteAnnotationBytes();
   w.U32(static_cast<uint32_t>(annotations.size()));
-  for (const std::string& a : annotations) {
-    w.Str(a);
+  for (const std::vector<uint8_t>& a : annotations) {
+    w.Bytes(a);
   }
 
   w.Str(steps.GetGrooveStatsHash());
@@ -602,10 +617,10 @@ void ReadSteps(Reader& r, Song& song) {
   steps->SetStreamBreakdown(breakdowns);
 
   const uint32_t annotation_count = r.Count();
-  std::vector<std::string> annotations;
+  std::vector<std::vector<uint8_t>> annotations;
   annotations.reserve(annotation_count);
   for (uint32_t i = 0; i < annotation_count && r.Ok(); ++i) {
-    annotations.push_back(r.Str());
+    annotations.push_back(r.Bytes());
   }
   steps->SetNoteAnnotations(annotations);
 
