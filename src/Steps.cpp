@@ -444,8 +444,8 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
 
       note_annotations_.push_back(
           temp_note_annotations.empty()
-              ? std::string()
-              : NoteAnnotation::ToString(temp_note_annotations));
+              ? std::vector<uint8_t>()
+              : NoteAnnotation::Serialize(temp_note_annotations));
     }
   } else {
     StepParity::StepParityGenerator gen{layout, timing};
@@ -458,8 +458,8 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
 
     note_annotations_.push_back(
         temp_note_annotations.empty()
-            ? std::string()
-            : NoteAnnotation::ToString(temp_note_annotations));
+            ? std::vector<uint8_t>()
+            : NoteAnnotation::Serialize(temp_note_annotations));
   }
 }
 
@@ -747,7 +747,7 @@ void Steps::SetTechCounts(const TechCounts ts[NUM_PLAYERS]) {
 }
 
 void Steps::SetNoteAnnotations(
-    const std::vector<std::string>& note_annotations) {
+    const std::vector<std::vector<uint8_t>>& note_annotations) {
   DeAutogen();
   note_annotations_ = note_annotations;
 }
@@ -948,20 +948,20 @@ std::vector<NoteAnnotation> Steps::GetNoteAnnotations(PlayerNumber pn) const {
   // For couples/routine charts, this functions the same as GetNotesPerMeasure
   // and GetNpsPerMeasure.
   std::vector<NoteAnnotation> out;
-  const std::vector<std::string>& encoded = Real()->note_annotations_;
+  const std::vector<std::vector<uint8_t>>& encoded = Real()->note_annotations_;
   if (encoded.empty()) {
     return out;
   }
-  const std::string& str = (pn >= 0 && static_cast<size_t>(pn) < encoded.size())
-                               ? encoded[pn]
-                               : encoded[PLAYER_1];
-  if (!str.empty()) {
-    NoteAnnotation::FromString(str, out);
+  const std::vector<uint8_t>& bytes =
+      (pn >= 0 && static_cast<size_t>(pn) < encoded.size()) ? encoded[pn]
+                                                            : encoded[PLAYER_1];
+  if (!bytes.empty()) {
+    NoteAnnotation::Deserialize(bytes, out);
   }
   return out;
 }
 
-const std::vector<std::string>& Steps::GetNoteAnnotationStrings() const {
+const std::vector<std::vector<uint8_t>>& Steps::GetNoteAnnotationBytes() const {
   return Real()->note_annotations_;
 }
 
