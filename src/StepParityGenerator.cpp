@@ -304,9 +304,7 @@ std::vector<int> StepParityGenerator::computeCheapestPath() {
   return path;
 }
 void StepParityGenerator::CreateRows(const NoteData& in) {
-  int column_count = in.GetNumTracks();
-
-  RowCounter counter = RowCounter(column_count);
+  RowCounter counter;
 
   NoteData::all_tracks_const_iterator curr_note =
       in.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
@@ -387,12 +385,11 @@ void StepParityGenerator::CreateRows(const NoteData& in) {
       // Move mines and fakeMines to "next", and reset counters.
       counter.last_column_second_ = note.second_;
       counter.last_column_beat_ = note.beat_;
-      counter.next_mines_.assign(counter.mines_.begin(), counter.mines_.end());
-      counter.next_fake_mines_.assign(
-          counter.fake_mines_.begin(), counter.fake_mines_.end());
-      counter.notes_ = std::vector<IntermediateNoteData>(column_count_);
-      counter.mines_ = std::vector<float>(column_count_);
-      counter.fake_mines_ = std::vector<float>(column_count_);
+      counter.next_mines_ = counter.mines_;
+      counter.next_fake_mines_ = counter.fake_mines_;
+      counter.notes_ = {};
+      counter.mines_ = {};
+      counter.fake_mines_ = {};
 
       // Reset any now-inactive holds to empty values.
       for (int c = 0; c < column_count_; c++) {
@@ -414,20 +411,11 @@ void StepParityGenerator::CreateRows(const NoteData& in) {
 }
 
 void StepParityGenerator::AddRow(RowCounter& counter) {
-  Row new_row = CreateRow(counter);
-  new_row.row_index_ = rows_.size();
-  rows_.push_back(new_row);
-}
-
-Row StepParityGenerator::CreateRow(RowCounter& counter) {
-  Row row = Row(column_count_);
-  std::copy(counter.notes_.begin(), counter.notes_.end(), row.notes_.begin());
-  std::copy(
-      counter.next_mines_.begin(), counter.next_mines_.end(),
-      row.mines_.begin());
-  std::copy(
-      counter.next_fake_mines_.begin(), counter.next_fake_mines_.end(),
-      row.fake_mines_.begin());
+  Row& row = rows_.emplace_back(column_count_);
+  row.row_index_ = static_cast<int>(rows_.size()) - 1;
+  row.notes_ = counter.notes_;
+  row.mines_ = counter.next_mines_;
+  row.fake_mines_ = counter.next_fake_mines_;
   row.second_ = counter.last_column_second_;
   row.beat_ = counter.last_column_beat_;
 
@@ -458,7 +446,6 @@ Row StepParityGenerator::CreateRow(RowCounter& counter) {
       row.fake_mine_mask_ |= bit;
     }
   }
-  return row;
 }
 
 std::uint64_t StepParityGenerator::getStateCacheKey(State* state) {

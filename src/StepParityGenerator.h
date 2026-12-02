@@ -97,7 +97,6 @@ class StepParityGenerator {
 
   void CreateRows(const NoteData& in);
   void AddRow(RowCounter& counter);
-  Row CreateRow(RowCounter& counter);
   std::uint64_t getStateCacheKey(State* state);
   StepParityNode* addNode(State* state, float second, int row_index);
 };

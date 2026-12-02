@@ -228,38 +228,25 @@ struct Row {
 /// @brief A counter used while creating rows
 struct RowCounter {
   // Notes for the "current" row being generated
-  std::vector<IntermediateNoteData> notes_;
+  std::array<IntermediateNoteData, MAX_COLUMNS> notes_ = {};
   // Any holds that are active for the current row
-  std::vector<IntermediateNoteData> active_holds_;
+  std::array<IntermediateNoteData, MAX_COLUMNS> active_holds_ = {};
   float last_column_second_ = CLM_SECOND_INVALID;
   float last_column_beat_ = CLM_SECOND_INVALID;
 
   // The time at which a mine occurred for the current row,
   // indexed by column
-  std::vector<float> mines_;
+  std::array<float, MAX_COLUMNS> mines_ = {};
   // The time at which a fake mine occurred for the current row,
   // indexed by column
-  std::vector<float> fake_mines_;
+  std::array<float, MAX_COLUMNS> fake_mines_ = {};
 
   // The time at which a mine occurred in the _previous_ row,
   // indexed by column
-  std::vector<float> next_mines_;
+  std::array<float, MAX_COLUMNS> next_mines_ = {};
   // The time at which a fake mine occurred in the _previous_ row,
   // indexed by column
-  std::vector<float> next_fake_mines_;
-  // number of "notes" added to the counter for the current row.
-  int note_count_ = 0;
-  RowCounter(int column_count) {
-    notes_ = std::vector<IntermediateNoteData>(column_count);
-    active_holds_ = std::vector<IntermediateNoteData>(column_count);
-    mines_ = std::vector<float>(column_count, 0);
-    fake_mines_ = std::vector<float>(column_count, 0);
-    next_mines_ = std::vector<float>(column_count, 0);
-    next_fake_mines_ = std::vector<float>(column_count, 0);
-
-    last_column_second_ = CLM_SECOND_INVALID;
-    last_column_beat_ = CLM_SECOND_INVALID;
-  }
+  std::array<float, MAX_COLUMNS> next_fake_mines_ = {};
 };
 
 /// @brief A node within a StepParityGraph.
