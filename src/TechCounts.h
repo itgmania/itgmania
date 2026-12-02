@@ -6,7 +6,7 @@
 
 #include "EnumHelper.h"
 #include "NoteAnnotation.h"
-#include "StepParityDatastructs.h"
+#include "StepParity.h"
 #include "TechCountsCategory.h"
 /** @brief Unknown radar values are given a default value. */
 #define TECHCOUNTS_VAL_UNKNOWN -1
