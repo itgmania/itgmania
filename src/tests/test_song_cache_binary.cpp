@@ -158,7 +158,7 @@ Steps* MakeFullSteps(Song& song) {
   breakdowns[1].total_break_measures_ = 6;
   steps->SetStreamBreakdown(breakdowns);
 
-  steps->SetNoteAnnotations({"annotation-one", ""});
+  steps->SetNoteAnnotations({{0x01, 0x02, 0x00, 0x03}, {}});
 
   steps->SetGrooveStatsHash("groove-hash");
   steps->SetGrooveStatsHashVersion(3);
@@ -291,8 +291,7 @@ void ExpectStepsEqual(const Steps& expected, const Steps& actual) {
         actual_breakdowns[i].total_break_measures_);
   }
 
-  EXPECT_EQ(
-      expected.GetNoteAnnotationStrings(), actual.GetNoteAnnotationStrings());
+  EXPECT_EQ(expected.GetNoteAnnotationBytes(), actual.GetNoteAnnotationBytes());
 
   EXPECT_EQ(expected.GetGrooveStatsHash(), actual.GetGrooveStatsHash());
   EXPECT_EQ(
