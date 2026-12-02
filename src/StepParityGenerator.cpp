@@ -308,27 +308,40 @@ void StepParityGenerator::CreateRows(const NoteData& in) {
 
   RowCounter counter = RowCounter(column_count);
 
+  const bool has_fakes = timing_->HasFakes();
+  int last_note_row = -1;
+  float cached_beat = 0.0f;
+  float cached_second = 0.0f;
+  bool cached_row_is_fake = false;
+
   NoteData::all_tracks_const_iterator curr_note =
       in.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
 
   for (; !curr_note.IsAtEnd(); ++curr_note) {
+    TapNoteType type = curr_note->type_;
+    if (type == TapNoteType_Empty || type == TapNoteType_AutoKeysound ||
+        type == TapNoteType_Fake) {
+      continue;
+    }
+
     int col = curr_note.Track();
     int row = curr_note.Row();
+    if (row != last_note_row) {
+      last_note_row = row;
+      cached_beat = NoteRowToBeat(row);
+      cached_second = timing_->GetElapsedTimeFromBeat(cached_beat);
+      cached_row_is_fake = has_fakes && timing_->IsFakeAtRow(row);
+    }
 
     IntermediateNoteData note;
-    note.type_ = curr_note->type_;
-    note.beat_ = NoteRowToBeat(row);
-    note.second_ = timing_->GetElapsedTimeFromBeat(note.beat_);
-    note.fake_ = note.type_ == TapNoteType_Fake || timing_->IsFakeAtRow(row);
-    if (note.type_ == TapNoteType_HoldHead) {
+    note.type_ = type;
+    note.beat_ = cached_beat;
+    note.second_ = cached_second;
+    note.fake_ = cached_row_is_fake;
+    if (type == TapNoteType_HoldHead) {
       note.hold_length_ = NoteRowToBeat(curr_note->duration_);
     } else {
       note.hold_length_ = -1;
-    }
-
-    if (note.type_ == TapNoteType_Empty ||
-        note.type_ == TapNoteType_AutoKeysound) {
-      continue;
     }
 
     if (note.type_ == TapNoteType_Mine) {
