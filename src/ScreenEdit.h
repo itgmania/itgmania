@@ -14,6 +14,7 @@
 #include "GameConstantsAndTypes.h"
 #include "GameInput.h"
 #include "GameplayAssist.h"
+#include "IniFile.h"
 #include "InputEventPlus.h"
 #include "MessageManager.h"
 #include "ModsGroup.h"
@@ -803,7 +804,7 @@ class ScreenEdit : public ScreenWithMenuElements {
   const MapEditToDI* GetCurrentDeviceInputMap() const;
   const MapEditButtonToMenuButton* GetCurrentMenuButtonMap() const;
   void LoadKeymapSectionIntoMappingsMember(
-      const XNode* section, MapEditToDI& mappings);
+      const IniFile::Section* section, MapEditToDI& mappings);
   MapEditToDI edit_mappings_device_input_;
   MapEditToDI play_mappings_device_input_;
   MapEditToDI record_mappings_device_input_;
