@@ -13,19 +13,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   clang-format-checking:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - name: Install clang-format 21
-        run: |
-          wget https://apt.llvm.org/llvm.sh
-          chmod +x llvm.sh
-          sudo ./llvm.sh 21
-          sudo apt-get install -y clang-format-21
       - name: Collect changed source files
         id: changed-files
         run: |
@@ -54,6 +48,14 @@ jobs:
 
           printf '%s\0' "${files[@]}" > changed_files.txt
           echo "count=${#files[@]}" >> "$GITHUB_OUTPUT"
+
+      - name: Install clang-format 21
+        if: steps.changed-files.outputs.count != '0'
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb https://apt.llvm.org/$(lsb_release -cs)/ llvm-toolchain-$(lsb_release -cs)-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-21
 
       - name: Check formatting and annotate
         if: steps.changed-files.outputs.count != '0'
