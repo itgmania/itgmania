@@ -3,6 +3,12 @@ on:
     branches:
       - beta
       - release
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name == 'beta' }}
 
 name: Release
 
@@ -17,7 +23,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
-        club_fantastic: [Off, On]
         include:
           - os: ubuntu-24.04
             name: Ubuntu (x86_64)
@@ -30,7 +35,7 @@ jobs:
           - os: windows-2022
             name: Windows
 
-    name: "${{ matrix.name }} - ClubFantastic: ${{ matrix.club_fantastic }}"
+    name: ${{ matrix.name }}
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -43,39 +48,67 @@ jobs:
           os: ${{ matrix.os }}
           ccache: 'false'
 
-      - name: Create nightly release
+      - name: Configure nightly release
         if: github.ref_name == 'beta'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 
-          -DWITH_FULL_RELEASE=Off -DWITH_NIGHTLY_RELEASE=On 
-          -DWITH_CLUB_FANTASTIC=${{ matrix.club_fantastic }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DWITH_FULL_RELEASE=Off -DWITH_NIGHTLY_RELEASE=On
+          -DWITH_CLUB_FANTASTIC=Off
           ${{ env.CMAKE_FLAGS }}
 
-      - name: Create full release
+      - name: Configure full release
         if: github.ref_name == 'release'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 
-          -DWITH_FULL_RELEASE=On -DWITH_NIGHTLY_RELEASE=Off 
-          -DWITH_CLUB_FANTASTIC=${{ matrix.club_fantastic }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DWITH_FULL_RELEASE=On -DWITH_NIGHTLY_RELEASE=Off
+          -DWITH_CLUB_FANTASTIC=Off
           ${{ env.CMAKE_FLAGS }}
 
-      - name: Create package
+      - name: Create package (no songs)
         run: |
-          if [ "${{ matrix.os }}" = "windows-2022" ]; then
-            cmake --build build --config Release --target package
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake --build build --config Release ${{ env.CMAKE_BUILD_FLAGS }} --target package
           else
-            cmake --build build --target package
+            cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target package
           fi
         shell: bash
 
-      - name: Upload artifacts
+      - name: Upload artifact (no songs)
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ITGmania-${{ github.sha }}-${{ matrix.os }}-ClubFantastic-${{ matrix.club_fantastic }}
+          name: ITGmania-${{ github.sha }}-${{ matrix.os }}-ClubFantastic-Off
           path: ${{ env.ARTIFACT_PATH }}
           archive: false
 
-      - name: Generate artifact attestation
+      - name: Generate artifact attestation (no songs)
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ env.ARTIFACT_PATH }}
+
+      - name: Clean no-songs package
+        run: rm -f ${{ env.ARTIFACT_PATH }}
+        shell: bash
+
+      - name: Reconfigure with Club Fantastic
+        run: cmake -B build -DWITH_CLUB_FANTASTIC=On
+
+      - name: Create package (Club Fantastic)
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake --build build --config Release ${{ env.CMAKE_BUILD_FLAGS }} --target package
+          else
+            cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target package
+          fi
+        shell: bash
+
+      - name: Upload artifact (Club Fantastic)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ITGmania-${{ github.sha }}-${{ matrix.os }}-ClubFantastic-On
+          path: ${{ env.ARTIFACT_PATH }}
+          archive: false
+
+      - name: Generate artifact attestation (Club Fantastic)
         uses: actions/attest@v4.2.2
         with:
           subject-path: ${{ env.ARTIFACT_PATH }}

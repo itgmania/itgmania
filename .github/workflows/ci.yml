@@ -47,8 +47,11 @@ jobs:
           os: ${{ matrix.os }}
           ccache: 'true'
       - name: Configure
-        run: cmake -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ${{ env.CMAKE_FLAGS }}
+        run: cmake -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON ${{ env.CMAKE_FLAGS }}
       - name: Build
         run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }}
+      - name: Show ccache stats
+        if: runner.os != 'Windows'
+        run: ccache -s
       - name: Test
         run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target run-tests
