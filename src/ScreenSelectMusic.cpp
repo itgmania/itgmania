@@ -18,7 +18,6 @@
 #include "GameManager.h"
 #include "GameSoundManager.h"
 #include "GameState.h"
-#include "ImageCache.h"
 #include "InputEventPlus.h"
 #include "InputFilter.h"
 #include "InputMapper.h"
@@ -216,9 +215,6 @@ void ScreenSelectMusic::Init() {
         Banner::SongBannerTexture(THEME->GetPathG("Banner", "mode")));
   }
 
-  // Load low-res banners and backgrounds if needed.
-  IMAGECACHE->Demand("Banner");
-
   music_wheel_.SetName("MusicWheel");
   music_wheel_.Load(MUSIC_WHEEL_TYPE);
   LOAD_ALL_COMMANDS_AND_SET_XY(music_wheel_);
@@ -345,7 +341,6 @@ void ScreenSelectMusic::BeginScreen() {
 
 ScreenSelectMusic::~ScreenSelectMusic() {
   LOG->Trace("ScreenSelectMusic::~ScreenSelectMusic()");
-  IMAGECACHE->Undemand("Banner");
 }
 
 // If bForce is true, the next request will be started even if it might cause a
