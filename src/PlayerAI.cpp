@@ -9,7 +9,6 @@
 #include "PlayerState.h"
 #include "RageUtil.h"
 #include "RageUtil/RandomNumbers.h"
-#include "XmlFile.h"
 #include "global.h"
 
 #define AI_PATH "Data/AI.ini"
@@ -67,9 +66,9 @@ void PlayerAI::InitFromDisk() {
   } else {
     for (int i = 0; i < NUM_SKILL_LEVELS; i++) {
       std::string sKey = ssprintf("Skill%d", i);
-      XNode* node = ini.GetChild(sKey);
+      const IniFile::Section* section = ini.GetSection(sKey);
       TapScoreDistribution& dist = g_Distributions[i];
-      if (node == nullptr) {
+      if (section == nullptr) {
         LuaHelpers::ReportScriptErrorFmt(
             "AI.ini: \"%s\" section doesn't exist.", sKey.c_str());
         dist.SetDefaultWeights();
@@ -81,17 +80,17 @@ void PlayerAI::InitFromDisk() {
     dist.percent_[tns] = 0;                                                 \
   }
         dist.percent_[TNS_None] = 0;
-        success = node->GetAttrValue("WeightMiss", dist.percent_[TNS_Miss]);
+        success = section->GetValue("WeightMiss", dist.percent_[TNS_Miss]);
         SET_MALF_IF(!success, TNS_Miss);
-        success = node->GetAttrValue("WeightW5", dist.percent_[TNS_W5]);
+        success = section->GetValue("WeightW5", dist.percent_[TNS_W5]);
         SET_MALF_IF(!success, TNS_W5);
-        success = node->GetAttrValue("WeightW4", dist.percent_[TNS_W4]);
+        success = section->GetValue("WeightW4", dist.percent_[TNS_W4]);
         SET_MALF_IF(!success, TNS_W4);
-        success = node->GetAttrValue("WeightW3", dist.percent_[TNS_W3]);
+        success = section->GetValue("WeightW3", dist.percent_[TNS_W3]);
         SET_MALF_IF(!success, TNS_W3);
-        success = node->GetAttrValue("WeightW2", dist.percent_[TNS_W2]);
+        success = section->GetValue("WeightW2", dist.percent_[TNS_W2]);
         SET_MALF_IF(!success, TNS_W2);
-        success = node->GetAttrValue("WeightW1", dist.percent_[TNS_W1]);
+        success = section->GetValue("WeightW1", dist.percent_[TNS_W1]);
         SET_MALF_IF(!success, TNS_W1);
 #undef SET_MALF_IF
       }

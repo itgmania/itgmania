@@ -827,44 +827,6 @@ XNode* XmlFileUtil::XNodeFromTable(lua_State* L) {
   return XNodeFromTableRecursive(L, "Layer", processed_tables);
 }
 
-/* Move nodes from pFrom into pTo which don't already exist in pTo. For
- * efficiency, nodes will be moved, not copied, so pFrom will be modified.
- * On return, the contents of pFrom will be undefined and should be deleted. */
-void XmlFileUtil::MergeIniUnder(XNode* from, XNode* to) {
-  /* Batch up nodes to move, and do them all at once, to deal sanely
-   * with the possibility of duplicate child names. */
-  std::vector<XNodes::iterator> to_move;
-
-  // Iterate over each section in pFrom.
-  XNodes::iterator it = from->GetChildrenBegin();
-  while (it != from->GetChildrenEnd()) {
-    XNodes::iterator next = it;
-    ++next;
-
-    // If this node doesn't exist in pTo, just move the whole node.
-    XNode* section_node = *it;
-    XNode* child_node = to->GetChild(section_node->GetName());
-    if (child_node == nullptr) {
-      to_move.push_back(it);
-    } else {
-      FOREACH_Attr(section_node, it2) {
-        // Don't overwrite existing nodes.
-        child_node->AppendAttrFrom(it2->first, it2->second->Copy(), false);
-      }
-    }
-
-    it = next;
-  }
-
-  /* Iterate in reverse, since erasing iterators will invalidate the
-   * iterators after it. */
-  for (int i = to_move.size() - 1; i >= 0; --i) {
-    XNode* node = *to_move[i];
-    from->RemoveChild(node, false);
-    to->AppendChild(node);
-  }
-}
-
 /*
  * (c) 2001-2006 Chris Danford, Glenn Maynard
  * All rights reserved.

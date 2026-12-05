@@ -287,7 +287,7 @@ static void GetFilterToFileNames(
     return;
   }
 
-  XNode* p_section = ini.GetChild(s_section);
+  const IniFile::Section* p_section = ini.GetSection(s_section);
   if (p_section == nullptr) {
     ASSERT_M(
         0, ssprintf(
@@ -296,7 +296,9 @@ static void GetFilterToFileNames(
     return;
   }
 
-  FOREACH_CONST_Attr(p_section, p) possible_file_names_out.insert(p->first);
+  for (const auto& [name, value] : *p_section) {
+    possible_file_names_out.insert(name);
+  }
 }
 
 void BackgroundUtil::GetGlobalBGAnimations(

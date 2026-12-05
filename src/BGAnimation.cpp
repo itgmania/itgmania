@@ -36,27 +36,27 @@ static bool CompareLayerNames(const std::string& s1, const std::string& s2) {
 }
 
 void BGAnimation::AddLayersFromAniDir(
-    const std::string& s_ani_dir, const XNode* node) {
+    const std::string& s_ani_dir, const IniFile& ini) {
   const std::string& sAniDir = s_ani_dir;
 
   {
     std::vector<std::string> layer_names;
-    FOREACH_CONST_Child(node, p_layer) {
-      if (strncmp(p_layer->GetName().c_str(), "Layer", 5) == 0) {
-        layer_names.push_back(p_layer->GetName());
+    for (const auto& [section_name, section] : ini.GetSections()) {
+      if (strncmp(section_name.c_str(), "Layer", 5) == 0) {
+        layer_names.push_back(section_name);
       }
     }
 
     sort(layer_names.begin(), layer_names.end(), CompareLayerNames);
 
     for (const std::string& s_layer : layer_names) {
-      const XNode* key = node->GetChild(s_layer);
+      const IniFile::Section* key = ini.GetSection(s_layer);
       ASSERT(key != nullptr);
 
       std::string import_dir;
-      if (key->GetAttrValue("Import", import_dir)) {
+      if (key->GetValue("Import", import_dir)) {
         bool cond;
-        if (key->GetAttrValue("Condition", cond) && !cond) {
+        if (key->GetValue("Condition", cond) && !cond) {
           continue;
         }
 
@@ -75,11 +75,15 @@ void BGAnimation::AddLayersFromAniDir(
         IniFile ini2;
         ini2.ReadFile(path_to_ini);
 
-        AddLayersFromAniDir(import_dir, &ini2);
+        AddLayersFromAniDir(import_dir, ini2);
       } else {
         // import as a single layer
+        XNode layer_node(s_layer);
+        for (const auto& [k, v] : *key) {
+          layer_node.AppendAttr(k, v);
+        }
         BGAnimationLayer* bg_layer = new BGAnimationLayer;
-        bg_layer->LoadFromNode(key);
+        bg_layer->LoadFromNode(&layer_node);
         this->AddChild(bg_layer);
       }
     }
@@ -108,15 +112,16 @@ void BGAnimation::LoadFromAniDir(const std::string& s_ani_dir) {
       IniFile ini;
       ini.ReadFile(path_to_ini);
 
-      AddLayersFromAniDir(sAniDir, &ini);  // TODO: Check for circular load
+      AddLayersFromAniDir(sAniDir, ini);  // TODO: Check for circular load
 
-      XNode* bg_animation = ini.GetChild("BGAnimation");
-      XNode dummy("BGAnimation");
-      if (bg_animation == nullptr) {
-        bg_animation = &dummy;
+      XNode bg_animation("BGAnimation");
+      if (const IniFile::Section* section = ini.GetSection("BGAnimation")) {
+        for (const auto& [k, v] : *section) {
+          bg_animation.AppendAttr(k, v);
+        }
       }
 
-      LoadFromNode(bg_animation);
+      LoadFromNode(&bg_animation);
     } else  // We don't officially support .ini files anymore.
     {
       XNode dummy("BGAnimation");
