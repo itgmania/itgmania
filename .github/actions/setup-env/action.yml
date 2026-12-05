@@ -31,30 +31,15 @@ runs:
         fi
       shell: bash
 
-    - name: Install Windows dependencies
-      if: runner.os == 'Windows'
-      run: |
-        if [ "${{ inputs.ccache }}" = "true" ]; then
-          choco install ccache
-        fi
-      shell: bash
-
     - name: ccache
-      if: inputs.ccache == 'true'
+      if: inputs.ccache == 'true' && runner.os != 'Windows'
       uses: actions/cache@v5.1.0
       with:
         path: .ccache
-        key: ${{ inputs.os }}-ccache-${{ github.ref }}
+        key: ${{ inputs.os }}-ccache-${{ github.ref_name }}-${{ github.sha }}
         restore-keys: |
+          ${{ inputs.os }}-ccache-${{ github.ref_name }}-
           ${{ inputs.os }}-ccache-
-
-    - name: Set ccache environment
-      if: inputs.ccache == 'true'
-      run: |
-        mkdir -p .ccache
-        echo "CCACHE_DIR=${{ github.workspace }}/.ccache" >> $GITHUB_ENV
-        echo "CCACHE_BASEDIR=${{ github.workspace }}" >> $GITHUB_ENV
-      shell: bash
 
     - name: Add msbuild to PATH
       if: runner.os == 'Windows'
@@ -91,3 +76,14 @@ runs:
         echo "CMAKE_BUILD_FLAGS=--parallel $env:NUMBER_OF_PROCESSORS" >> $env:GITHUB_ENV
         echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
       shell: pwsh
+
+    - name: Set ccache environment
+      if: inputs.ccache == 'true' && runner.os != 'Windows'
+      run: |
+        mkdir -p .ccache
+        echo "CCACHE_DIR=${{ github.workspace }}/.ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_BASEDIR=${{ github.workspace }}" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+        echo "CMAKE_FLAGS=${CMAKE_FLAGS:+$CMAKE_FLAGS }-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+        CCACHE_DIR="${{ github.workspace }}/.ccache" ccache -z
+      shell: bash
