@@ -713,10 +713,6 @@ void Song::TidyUpData(
     has_banner_ = HasBanner();
     has_background_ = HasBackground();
 
-    for (const std::string& image : GetImageCacheDirs()) {
-      IMAGECACHE->LoadImage(image, GetCacheFile(image));
-    }
-
     // There are several things that need to find a file from the dir with a
     // particular extension or type of extension.  So fetch a list of all
     // files in the dir once, then split that list into the different things

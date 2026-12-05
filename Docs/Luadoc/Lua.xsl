@@ -136,6 +136,9 @@
 				background-color: #EEEEEE;
 				font-size: 1.2em;
 			}
+			tr.removedFunction td {
+				background-color: #FFDDDD;
+			}
 			a.classType:link {
 				font-family: monospace;
 				color: #cc0000;
@@ -687,10 +690,30 @@
 				<th>Value</th>
 			</tr>
 			<xsl:for-each select="sm:EnumValue">
+				<xsl:sort select="boolean(@removed)" />
 				<xsl:sort data-type="number" select="@value" />
-				<tr class="code">
-					<td class="enumNameCell"><xsl:value-of select="@name" /></td>
-					<td class="enumValueCell"><xsl:value-of select="@value" /></td>
+				<tr>
+					<xsl:attribute name="class">
+						<xsl:text>code</xsl:text>
+						<xsl:if test="@removed"> removedFunction</xsl:if>
+					</xsl:attribute>
+					<td>
+						<xsl:attribute name="class">
+							<xsl:text>enumNameCell</xsl:text>
+							<xsl:if test="@removed"> removedName</xsl:if>
+						</xsl:attribute>
+						<xsl:value-of select="@name" />
+					</td>
+					<td class="enumValueCell">
+						<xsl:choose>
+							<xsl:when test="@removed">
+								<em>Removed in <xsl:value-of select="@removed" /></em>
+							</xsl:when>
+							<xsl:otherwise>
+								<xsl:value-of select="@value" />
+							</xsl:otherwise>
+						</xsl:choose>
+					</td>
 				</tr>
 			</xsl:for-each>
 		</table>
