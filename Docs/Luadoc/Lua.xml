@@ -2552,8 +2552,8 @@
 		<Enum name='ImageCacheMode'>
 			<EnumValue name='&apos;ImageCacheMode_Off&apos;' value='0'/>
 			<EnumValue name='&apos;ImageCacheMode_LowResPreload&apos;' value='1'/>
-			<EnumValue name='&apos;ImageCacheMode_LowResLoadOnDemand&apos;' value='2'/>
-			<EnumValue name='&apos;ImageCacheMode_Full&apos;' value='3'/>
+			<EnumValue name='&apos;ImageCacheMode_Full&apos;' value='2'/>
+			<EnumValue name='&apos;ImageCacheMode_LowResLoadOnDemand&apos;' removed='ITGmania 1.4.0'/>
 		</Enum>
 		<Enum name='InputEventType'>
 			<EnumValue name='&apos;InputEventType_FirstPress&apos;' value='0'/>

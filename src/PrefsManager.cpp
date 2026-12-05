@@ -80,8 +80,7 @@ XToString(ShowDancingCharacters);
 StringToX(ShowDancingCharacters);
 LuaXType(ShowDancingCharacters);
 
-static const char* ImageCacheModeNames[] = {
-    "Off", "LowResPreload", "LowResLoadOnDemand", "Full"};
+static const char* ImageCacheModeNames[] = {"Off", "LowResPreload", "Full"};
 XToString(ImageCacheMode);
 StringToX(ImageCacheMode);
 LuaXType(ImageCacheMode);
