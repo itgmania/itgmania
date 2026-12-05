@@ -364,9 +364,18 @@ Actor* ActorUtil::MakeActor(const std::string& raw_path, Actor* parent_actor) {
 
       IniFile ini;
       ini.ReadFile(path);
-      XmlFileUtil::AnnotateXNodeTree(&ini, path);
+      const IniFile::Section* sprite = ini.GetSection("Sprite");
+      if (sprite == nullptr) {
+        return ActorUtil::LoadFromNode(nullptr, parent_actor);
+      }
 
-      return ActorUtil::LoadFromNode(ini.GetChild("Sprite"), parent_actor);
+      XNode node("Sprite");
+      for (const auto& [k, v] : *sprite) {
+        node.AppendAttr(k, v);
+      }
+      XmlFileUtil::AnnotateXNodeTree(&node, path);
+
+      return ActorUtil::LoadFromNode(&node, parent_actor);
     }
     case FT_Model: {
       XNode xml;

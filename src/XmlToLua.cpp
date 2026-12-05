@@ -395,22 +395,22 @@ void actor_template_t::load_frames_from_file(
         ini.GetError().c_str());
     return;
   }
-  const XNode* sprite_node = ini.GetChild("Sprite");
-  if (sprite_node != nullptr) {
-    FOREACH_CONST_Attr(sprite_node, attr) {
+  const IniFile::Section* sprite_section = ini.GetSection("Sprite");
+  if (sprite_section != nullptr) {
+    for (const auto& [name, value] : *sprite_section) {
       // Frame and Delay fields have names of the form "Frame0000" where the
       // "0000" part is the id of the frame.
-      std::string field_type = Left(attr->first, 5);
+      std::string field_type = Left(name, 5);
       if (field_type == "Frame") {
-        int id = StringToInt(Right(attr->first, attr->first.size() - 5));
+        int id = StringToInt(Right(name, name.size() - 5));
         make_space_for_frame(id);
-        attr->second->GetValue(frames_[id].frame_);
+        frames_[id].frame_ = StringToInt(value);
       } else if (field_type == "Delay") {
-        int id = StringToInt(Right(attr->first, attr->first.size() - 5));
+        int id = StringToInt(Right(name, name.size() - 5));
         make_space_for_frame(id);
-        attr->second->GetValue(frames_[id].delay_);
+        frames_[id].delay_ = StringToFloat(value);
       } else if (field_type == "Textu") {
-        store_field("Texture", attr->second, false, rel_path, "");
+        store_field("Texture", value, false, rel_path, "");
       } else {
         // Unrecognized, ignore.
       }
@@ -427,10 +427,10 @@ void actor_template_t::load_model_from_file(
         ini.GetError().c_str());
     return;
   }
-  const XNode* model_node = ini.GetChild("Model");
-  if (model_node != nullptr) {
-    FOREACH_CONST_Attr(model_node, attr) {
-      store_field(attr->first, attr->second, false, rel_path, "");
+  const IniFile::Section* model_section = ini.GetSection("Model");
+  if (model_section != nullptr) {
+    for (const auto& [name, value] : *model_section) {
+      store_field(name, value, false, rel_path, "");
     }
   }
 }

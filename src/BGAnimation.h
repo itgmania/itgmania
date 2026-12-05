@@ -5,6 +5,7 @@
 
 #include "ActorFrame.h"
 
+class IniFile;
 class XNode;
 
 /** @brief An ActorFrame that loads itself. */
@@ -19,7 +20,7 @@ class BGAnimation : public ActorFrameAutoDeleteChildren {
   virtual BGAnimation* Copy() const;
 
  protected:
-  void AddLayersFromAniDir(const std::string& ani_dir, const XNode* node);
+  void AddLayersFromAniDir(const std::string& ani_dir, const IniFile& ini);
 };
 
 #endif

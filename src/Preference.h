@@ -8,10 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "IniFile.h"
 #include "LuaManager.h"
 #include "RageUtil.h"
-
-class XNode;
 
 enum class PreferenceType {
   // Allow reading and writing of the preference through Lua.
@@ -34,9 +33,9 @@ class IPreference {
  public:
   IPreference(const std::string& name, PreferenceType type);
   virtual ~IPreference();
-  void ReadFrom(const XNode* node, bool is_static);
-  void WriteTo(XNode* node) const;
-  void ReadDefaultFrom(const XNode* node);
+  void ReadFrom(const IniFile::Section* section, bool is_static);
+  void WriteTo(IniFile::Section* section) const;
+  void ReadDefaultFrom(const IniFile::Section* section);
 
   virtual void LoadDefault() = 0;
   virtual void SetDefaultFromString(const std::string& s) = 0;
@@ -51,9 +50,10 @@ class IPreference {
 
   static IPreference* GetPreferenceByName(const std::string& name);
   static void LoadAllDefaults();
-  static void ReadAllPrefsFromNode(const XNode* node, bool is_static);
-  static void SavePrefsToNode(XNode* node);
-  static void ReadAllDefaultsFromNode(const XNode* node);
+  static void ReadAllPrefsFromSection(
+      const IniFile::Section* section, bool is_static);
+  static void SavePrefsToSection(IniFile::Section* section);
+  static void ReadAllDefaultsFromSection(const IniFile::Section* section);
 
   std::string GetName() { return name_; }
   bool IsImmutable() { return immutable_; }
