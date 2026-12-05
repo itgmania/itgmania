@@ -14,7 +14,6 @@
 #include "RageUtil.h"
 #include "SpecialFiles.h"
 #include "StdString.h"
-#include "XmlFile.h"
 #include "global.h"
 
 // DEFAULTS_INI_PATH	= "Data/Defaults.ini";		// these can be
@@ -494,9 +493,9 @@ void PrefsManager::ReadPrefsFromIni(
   pPref->FromString( sVal );
   */
 
-  const XNode* child = ini.GetChild(section);
+  const IniFile::Section* child = ini.GetSection(section);
   if (child) {
-    IPreference::ReadAllPrefsFromNode(child, is_static);
+    IPreference::ReadAllPrefsFromSection(child, is_static);
   }
 }
 
@@ -506,8 +505,7 @@ void PrefsManager::ReadGamePrefsFromIni(const std::string& s_ini) {
     return;
   }
 
-  FOREACH_CONST_Child(&ini, section) {
-    std::string section_name = section->GetName();
+  for (const auto& [section_name, section] : ini.GetSections()) {
     if (!BeginsWith(section_name, GAME_SECTION_PREFIX)) {
       continue;
     }
@@ -517,9 +515,9 @@ void PrefsManager::ReadGamePrefsFromIni(const std::string& s_ini) {
     GamePrefs& gp = map_game_name_to_game_prefs_[game];
 
     // todo: read more prefs here? -aj
-    ini.GetValue(section_name, "Announcer", gp.announcer_);
-    ini.GetValue(section_name, "Theme", gp.theme_);
-    ini.GetValue(section_name, "DefaultModifiers", gp.default_modifiers_);
+    section.GetValue("Announcer", gp.announcer_);
+    section.GetValue("Theme", gp.theme_);
+    section.GetValue("DefaultModifiers", gp.default_modifiers_);
   }
 }
 
@@ -542,7 +540,7 @@ void PrefsManager::ReadDefaultsFromIni(
     ReadDefaultsFromIni(ini, fallback);
   }
 
-  IPreference::ReadAllDefaultsFromNode(ini.GetChild(section));
+  IPreference::ReadAllDefaultsFromSection(ini.GetSection(section));
 }
 
 void PrefsManager::TranslateDeprecatedFlags() {
@@ -568,11 +566,8 @@ void PrefsManager::SavePrefsToIni(IniFile& ini) {
     StoreGamePrefs();
   }
 
-  XNode* node = ini.GetChild("Options");
-  if (node == nullptr) {
-    node = ini.AppendChild("Options");
-  }
-  IPreference::SavePrefsToNode(node);
+  IniFile::Section& options = ini.GetOrCreateSection("Options");
+  IPreference::SavePrefsToSection(&options);
 
   for (const auto& iter : map_game_name_to_game_prefs_) {
     std::string section = "Game-" + std::string(iter.first);

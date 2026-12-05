@@ -29,8 +29,6 @@ bool SaveToFile(
 void AnnotateXNodeTree(XNode* node, const std::string& file);
 void CompileXNodeTree(XNode* node, const std::string& file);
 XNode* XNodeFromTable(lua_State* L);
-
-void MergeIniUnder(XNode* from, XNode* to);
 }  // namespace XmlFileUtil
 
 #endif

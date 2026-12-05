@@ -73,7 +73,6 @@
 #include "ThemeMetric.h"
 #include "TimingData.h"
 #include "TimingSegments.h"
-#include "XmlFile.h"
 #include "global.h"
 
 static Preference<float> g_iDefaultRecordLength("DefaultRecordLength", 4);
@@ -827,28 +826,26 @@ void ScreenEdit::InitEditMappings() {
   // only used in rare cases like someone having critical keys broken. -Kyz
   if (mapping_ini.ReadFile(SpecialFiles::EDIT_MODE_KEYMAPS_PATH)) {
     LoadKeymapSectionIntoMappingsMember(
-        mapping_ini.GetChild("Edit"), edit_mappings_device_input_);
+        mapping_ini.GetSection("Edit"), edit_mappings_device_input_);
     LoadKeymapSectionIntoMappingsMember(
-        mapping_ini.GetChild("Play"), play_mappings_device_input_);
+        mapping_ini.GetSection("Play"), play_mappings_device_input_);
     LoadKeymapSectionIntoMappingsMember(
-        mapping_ini.GetChild("Record"), record_mappings_device_input_);
+        mapping_ini.GetSection("Record"), record_mappings_device_input_);
     LoadKeymapSectionIntoMappingsMember(
-        mapping_ini.GetChild("RecordPaused"),
+        mapping_ini.GetSection("RecordPaused"),
         record_paused_mappings_device_input_);
   }
 }
 
 void ScreenEdit::LoadKeymapSectionIntoMappingsMember(
-    const XNode* section, MapEditToDI& mappings) {
+    const IniFile::Section* section, MapEditToDI& mappings) {
   if (section == nullptr) {
     return;
   }  // Not an error, sections are optional. -Kyz
-  FOREACH_CONST_Attr(section, attr) {
+  for (const auto& [name, joined_names] : *section) {
     std::map<std::string, EditButton>::iterator name_entry =
-        name_to_edit_button.find(attr->first);
+        name_to_edit_button.find(name);
     if (name_entry != name_to_edit_button.end()) {
-      std::string joined_names;
-      attr->second->GetValue(joined_names);
       std::vector<std::string> key_names;
       split(joined_names, DEVICE_INPUT_SEPARATOR, key_names, false);
       for (size_t k = 0; k < key_names.size() && k < NUM_EDIT_TO_DEVICE_SLOTS;

@@ -3,16 +3,52 @@
 #ifndef INIFILE_H
 #define INIFILE_H
 
+#include <cstddef>
+#include <map>
 #include <string>
 
-#include "XmlFile.h"
-
 class RageFileBasic;
+
 /** @brief The functions to read and write .INI files. */
-class IniFile : public XNode {
+class IniFile {
  public:
+  class Section {
+   public:
+    using Map = std::map<std::string, std::string>;
+    using const_iterator = Map::const_iterator;
+
+    bool GetValue(const std::string& name, std::string& out) const;
+    bool GetValue(const std::string& name, int& out) const;
+    bool GetValue(const std::string& name, float& out) const;
+    bool GetValue(const std::string& name, bool& out) const;
+    bool GetValue(const std::string& name, unsigned& out) const;
+
+    void SetValue(const std::string& name, const std::string& value);
+    void SetValue(const std::string& name, const char* value);
+    void SetValue(const std::string& name, int value);
+    void SetValue(const std::string& name, float value);
+    void SetValue(const std::string& name, bool value);
+    void SetValue(const std::string& name, unsigned value);
+
+    const_iterator begin() const { return values_.begin(); }
+    const_iterator end() const { return values_.end(); }
+    const_iterator lower_bound(const std::string& name) const {
+      return values_.lower_bound(name);
+    }
+    size_t size() const { return values_.size(); }
+    bool empty() const { return values_.empty(); }
+    void clear() { values_.clear(); }
+
+   private:
+    friend class IniFile;
+    const std::string* FindValue(const std::string& name) const;
+    Map values_;
+  };
+
+  using SectionMap = std::map<std::string, Section>;
+
   /** @brief Set up an INI file with the defaults. */
-  IniFile();
+  IniFile() = default;
 
   /**
    * @brief Retrieve the filename of the last file loaded.
@@ -28,43 +64,48 @@ class IniFile : public XNode {
   bool WriteFile(const std::string& path) const;
   bool WriteFile(RageFileBasic& file) const;
 
+  void Clear();
+
+  const Section* GetSection(const std::string& section) const;
+  Section& GetOrCreateSection(const std::string& section);
+  const SectionMap& GetSections() const { return sections_; }
+
   template <typename T>
   bool GetValue(
-      const std::string& key, const std::string& value_name, T& value) const {
-    const XNode* node = GetChild(key);
-    if (node == nullptr) {
+      const std::string& section, const std::string& value_name,
+      T& value) const {
+    const Section* sec = GetSection(section);
+    if (sec == nullptr) {
       return false;
     }
-    return node->GetAttrValue<T>(value_name, value);
+    return sec->GetValue(value_name, value);
   }
   template <typename T>
   void SetValue(
-      const std::string& key, const std::string& value_name, const T& value) {
-    XNode* node = GetChild(key);
-    if (node == nullptr) {
-      node = AppendChild(key);
-    }
-    node->AppendAttr<T>(value_name, value);
-  }
-  template <typename T>
-  void SetKeyValue(
-      XNode* keynode, const std::string& value_name, const T& value) {
-    keynode->AppendAttr<T>(value_name, value);
+      const std::string& section, const std::string& value_name,
+      const T& value) {
+    GetOrCreateSection(section).SetValue(value_name, value);
   }
 
-  bool DeleteKey(const std::string& keyname);
   /**
-   * @brief Rename a key.
+   * @brief Rename a section.
    *
-   * For example, call RenameKey("foo", "main") after reading an INI
+   * For example, call RenameSection("foo", "main") after reading an INI
    * where [foo] is an alias to [main].  If to already exists,
    * nothing happens.
-   * @param from the key to rename.
-   * @param to the new key name.
+   * @param from the section to rename.
+   * @param to the new section name.
    * @return its success or failure. */
-  bool RenameKey(const std::string& from, const std::string& to);
+  bool RenameSection(const std::string& from, const std::string& to);
+
+  /**
+   * @brief Move sections and entries from `from` into `*this` when they do not
+   * already exist in `*this`. Existing entries in `*this` are preserved.
+   * `from` is cleared. */
+  void MergeUnder(IniFile&& from);
 
  private:
+  SectionMap sections_;
   std::string path_;
 
   mutable std::string error_;
