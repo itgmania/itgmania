@@ -11,7 +11,6 @@
 #include "GameConstantsAndTypes.h"
 #include "GameManager.h"
 #include "GameState.h"
-#include "ImageCache.h"
 #include "LocalizedString.h"
 #include "PlayerNumber.h"
 #include "RageLog.h"
@@ -102,7 +101,7 @@ void EditMenu::GetGroupsToShow(std::vector<std::string>& groups_out) {
 
 EditMenu::EditMenu() {}
 
-EditMenu::~EditMenu() { IMAGECACHE->Undemand("Banner"); }
+EditMenu::~EditMenu() = default;
 
 void EditMenu::Load(const std::string& type) {
   LOG->Trace("EditMenu::Load");
@@ -142,9 +141,6 @@ void EditMenu::Load(const std::string& type) {
 
   text_label_[ROW_GROUP].SetVisible(SHOW_GROUPS.GetValue());
   text_value_[ROW_GROUP].SetVisible(SHOW_GROUPS.GetValue());
-
-  // Load low-res banners, if needed.
-  IMAGECACHE->Demand("Banner");
 
   if (SHOW_GROUPS.GetValue()) {
     group_banner_.SetName("GroupBanner");
