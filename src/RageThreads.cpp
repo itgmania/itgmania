@@ -97,8 +97,8 @@ void ThreadSlot::ThreadCheckpoint::Set(
   }
 
   snprintf(
-      formatted_buf_, sizeof(formatted_buf_), "        %s:%i %s", file_, line_,
-      message_ ? message_ : "");
+      formatted_buf_, sizeof(formatted_buf_), "        %s:%i %s",
+      file_ ? file_ : "", line_, message_ ? message_ : "");
 }
 
 const char* ThreadSlot::ThreadCheckpoint::GetFormattedCheckpoint() {
