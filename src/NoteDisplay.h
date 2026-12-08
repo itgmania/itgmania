@@ -248,6 +248,7 @@ class NoteDisplay {
     bool wrapping_;
     bool anchor_to_top_;
     bool flip_texture_vertically_;
+    bool use_pump_roll_color_fallback_;
   };
 
   void DrawActor(

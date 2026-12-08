@@ -13,6 +13,7 @@
 #include "ArrowEffects.h"
 #include "CubicSpline.h"
 #include "EnumHelper.h"
+#include "Game.h"
 #include "GameConstantsAndTypes.h"
 #include "GameInput.h"
 #include "GameState.h"
@@ -43,6 +44,9 @@ static Preference<bool> g_bRenderEarlierNotesOnTop(
 
 static const double PI_180 = PI / 180.0;
 static const double PI_180R = 180.0 / PI;
+static const RageColor kPumpRollFallbackColor(
+    0x1E / 255.0f, 0xD4 / 255.0f, 0x27 / 255.0f,
+    1.0f);  // like html color 1ED427
 
 const std::string& NoteNotePartToString(NotePart i);
 /** @brief A foreach loop going through the different NoteParts. */
@@ -76,6 +80,7 @@ static bool IsVectorZero(const RageVector2& v) {
 
 // cache
 struct NoteMetricCache_t {
+  bool use_pump_roll_color_fallback_;
   bool draw_hold_head_for_taps_on_same_row_;
   bool draw_roll_head_for_taps_on_same_row_;
   bool tap_hold_roll_on_row_means_hold_;
@@ -296,6 +301,27 @@ Sprite* NoteColorSprite::Get(const std::string& color) {
   return dynamic_cast<Sprite*>(p_[color]->actor_);
 }
 
+static bool SameSpriteImage(Sprite* first, Sprite* second) {
+  if (first == nullptr || second == nullptr) {
+    return false;
+  }
+
+  RageTexture* first_texture = first->GetTexture();
+  if (first_texture == nullptr || first_texture != second->GetTexture()) {
+    return false;
+  }
+
+  const RectF* first_rect = first->GetCurrentTextureCoordRect();
+  const RectF* second_rect = second->GetCurrentTextureCoordRect();
+  if (first_rect == nullptr || second_rect == nullptr) {
+    return false;
+  }
+  return first_rect->left_ == second_rect->left_ &&
+         first_rect->right_ == second_rect->right_ &&
+         first_rect->top_ == second_rect->top_ &&
+         first_rect->bottom_ == second_rect->bottom_;
+}
+
 static const char* HoldTypeNames[] = {
     "Hold",
     "Roll",
@@ -461,6 +487,25 @@ void NoteDisplay::Load(
         hold_tail_[ht][at].Load(
             button, HoldTypeToString(ht) + " Tail " + ActiveTypeToString(at),
             pn, game_i[0].controller_, color);
+      }
+    }
+  }
+
+  const Game* current_game = GAMESTATE->GetCurrentGame();
+  cache_->use_pump_roll_color_fallback_ =
+      current_game != nullptr && std::strcmp(current_game->name_, "pump") == 0;
+  if (cache_->use_pump_roll_color_fallback_) {
+    for (const std::string& color : colors) {
+      FOREACH_ActiveType(at) {
+        if (!SameSpriteImage(
+                hold_body_[roll][at].Get(color),
+                hold_body_[hold][at].Get(color))) {
+          cache_->use_pump_roll_color_fallback_ = false;
+          break;
+        }
+      }
+      if (!cache_->use_pump_roll_color_fallback_) {
+        break;
       }
     }
   }
@@ -1057,10 +1102,14 @@ void NoteDisplay::DrawHoldPart(
         part_args.percent_fade_to_fail_, y_reverse_offset_pixels_,
         field_args.draw_pixels_before_targets_,
         field_args.fade_before_targets_);
-    const RageColor color = RageColor(
+    RageColor color = RageColor(
         column_args.diffuse_.r_ * color_scale,
         column_args.diffuse_.g_ * color_scale,
         column_args.diffuse_.b_ * color_scale, column_args.diffuse_.a_ * alpha);
+    if (part_args.use_pump_roll_color_fallback_) {
+      color = kPumpRollFallbackColor;
+      color.a_ = column_args.diffuse_.a_ * alpha;
+    }
 
     if (alpha > 0) {
       all_are_transparent = false;
@@ -1144,6 +1193,9 @@ void NoteDisplay::DrawHoldBody(
   part_args.percent_fade_to_fail_ = percent_fade_to_fail;
   part_args.color_scale_ = color_scale;
   part_args.overlapped_time_ = tn.hold_result_.overlapped_time_;
+  part_args.use_pump_roll_color_fallback_ =
+      cache_->use_pump_roll_color_fallback_ &&
+      tn.sub_type_ == TapNoteSubType_Roll;
   std::vector<Sprite*> vp_spr_top;
   Sprite* sprite_top = GetHoldSprite(
       hold_top_cap_, NotePart_HoldTopCap, beat,
@@ -1388,11 +1440,21 @@ void NoteDisplay::DrawActor(
       player_state_, column_args.column_, y_offset, percent_fade_to_fail,
       y_reverse_offset_pixels_, field_args.draw_pixels_before_targets_,
       field_args.fade_before_targets_);
-  const RageColor diffuse = RageColor(
+  RageColor diffuse = RageColor(
       column_args.diffuse_.r_ * color_scale,
       column_args.diffuse_.g_ * color_scale,
       column_args.diffuse_.b_ * color_scale, column_args.diffuse_.a_ * alpha);
-  const RageColor glow = RageColor(1, 1, 1, f_glow);
+  const bool apply_pump_roll_fallback = cache_->use_pump_roll_color_fallback_ &&
+                                        tn.sub_type_ == TapNoteSubType_Roll;
+  if (apply_pump_roll_fallback) {
+    diffuse = kPumpRollFallbackColor;
+    diffuse.a_ = column_args.diffuse_.a_ * alpha;
+  }
+  RageColor glow = RageColor(1, 1, 1, f_glow);
+  if (apply_pump_roll_fallback) {
+    glow = kPumpRollFallbackColor;
+    glow.a_ = f_glow;
+  }
   // We can't actually use the glow color from the effect on the colum actor
   // because it's used by the stealth modifier. -Kyz
   /*
