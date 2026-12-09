@@ -43,10 +43,15 @@ struct ThreadSlot {
 
 #undef CHECKPOINT_COUNT
 #define CHECKPOINT_COUNT 5
+  struct Buffer {
+    static constexpr size_t kSize = 1024;
+    char data[kSize]{};
+  };
+
   struct ThreadCheckpoint {
     const char *file_, *message_;
     int line_;
-    char formatted_buf_[1024];
+    Buffer formatted_buf_;  // per-checkpoint!
 
     ThreadCheckpoint() { Set(nullptr, 0, nullptr); }
     void Set(const char* file, int line, const char* message = nullptr);
@@ -97,8 +102,8 @@ void ThreadSlot::ThreadCheckpoint::Set(
   }
 
   snprintf(
-      formatted_buf_, sizeof(formatted_buf_), "        %s:%i %s", file_, line_,
-      message_ ? message_ : "");
+      formatted_buf_.data, sizeof(formatted_buf_.data), "        %s:%i %s",
+      file_ ? file_ : "", line_, message_ ? message_ : "");
 }
 
 const char* ThreadSlot::ThreadCheckpoint::GetFormattedCheckpoint() {
@@ -107,9 +112,8 @@ const char* ThreadSlot::ThreadCheckpoint::GetFormattedCheckpoint() {
   }
 
   /* Make sure it's terminated: */
-  formatted_buf_[sizeof(formatted_buf_) - 1] = 0;
-
-  return formatted_buf_;
+  formatted_buf_.data[sizeof(formatted_buf_.data) - 1] = '\0';
+  return formatted_buf_.data;
 }
 
 const char* ThreadSlot::GetFormattedCheckpoint(int lineno) {
@@ -394,7 +398,8 @@ void Checkpoints::SetCheckpoint(
   slot->checkpoints_[slot->cur_checkpoint_].Set(file, line, message);
 
   if (g_LogCheckpoints) {
-    LOG->Trace("%s", slot->checkpoints_[slot->cur_checkpoint_].formatted_buf_);
+    LOG->Trace(
+        "%s", slot->checkpoints_[slot->cur_checkpoint_].formatted_buf_.data);
   }
 
   ++slot->cur_checkpoint_;
