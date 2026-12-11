@@ -16,14 +16,12 @@ void NotesLoader::GetMainAndSubTitlesFromFullTitle(
     const std::string& full_title, std::string& main_title_out,
     std::string& sub_title_out) {
   static const std::string_view kLeftSeps[] = {"\t", " -", " ~", " (", " ["};
-  size_t full_title_size = full_title.size();
 
   for (const auto& sep : kLeftSeps) {
     size_t begin_index = full_title.find(sep);
     if (begin_index != std::string::npos) {
       main_title_out = Left(full_title, static_cast<int>(begin_index));
-      sub_title_out = full_title.substr(
-          begin_index + sep.size(), full_title_size - begin_index - sep.size());
+      sub_title_out = full_title.substr(begin_index + 1);
       return;
     }
   }
