@@ -13,7 +13,6 @@
 #include "MsdFile.h"
 #include "NoteData.h"
 #include "NoteTypes.h"
-#include "NotesLoader.h"
 #include "PrefsManager.h"
 #include "RageLog.h"
 #include "RageThreads.h"
@@ -665,14 +664,12 @@ bool DWILoader::LoadFromDir(
     }
 
     else if (EqualsNoCase(value_name, "TITLE")) {
-      NotesLoader::GetMainAndSubTitlesFromFullTitle(
-          params[1], out.main_title_, out.sub_title_);
+      out.main_title_ = params[1];
 
       /* As far as I know, there's no spec on the encoding of this text. (I
        * didn't look very hard, though.)  I've seen at least one file in
        * ISO-8859-1. */
       ConvertString(out.main_title_, "utf-8,english");
-      ConvertString(out.sub_title_, "utf-8,english");
     }
 
     else if (EqualsNoCase(value_name, "ARTIST")) {

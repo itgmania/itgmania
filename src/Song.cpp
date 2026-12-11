@@ -692,8 +692,7 @@ void Song::TidyUpData(
 
     // Fall back on the song directory name.
     if (main_title_ == "") {
-      NotesLoader::GetMainAndSubTitlesFromFullTitle(
-          Basename(this->GetSongDir()), main_title_, sub_title_);
+      main_title_ = Basename(this->GetSongDir());
     }
 
     if (artist_ == "") {

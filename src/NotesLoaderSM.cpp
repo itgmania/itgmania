@@ -1076,9 +1076,6 @@ bool SMLoader::LoadFromSimfile(const std::string& path, Song& out) {
     song_handler_map_t::iterator handler =
         sm_parser_helper.song_tag_handlers_.find(value_name);
     if (handler != sm_parser_helper.song_tag_handlers_.end()) {
-      /* Don't use GetMainAndSubTitlesFromFullTitle; that's only for
-       * heuristically splitting other formats that *don't* natively support
-       * #SUBTITLE. */
       handler->second(reused_song_info);
     } else if (Left(value_name, strlen("BGCHANGES")) == "BGCHANGES") {
       SMSetBGChanges(reused_song_info);
