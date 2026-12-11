@@ -3,7 +3,6 @@
 
 #include <array>
 #include <cstdint>
-#include <string>
 #include <vector>
 
 #include "StepParityDatastructs.h"
@@ -17,9 +16,10 @@ struct NoteAnnotation {
       StepParity::INVALID_COLUMN};
   std::vector<TechCountsCategory> tech_;
 
-  static void FromString(
-      const std::string& input, std::vector<NoteAnnotation>& out);
-  static std::string ToString(const std::vector<NoteAnnotation>& annotations);
+  static void Deserialize(
+      const std::vector<uint8_t>& input, std::vector<NoteAnnotation>& out);
+  static std::vector<uint8_t> Serialize(
+      const std::vector<NoteAnnotation>& annotations);
 };
 
 #endif
