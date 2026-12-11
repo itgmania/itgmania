@@ -178,8 +178,6 @@ bool SMALoader::LoadFromSimfile(const std::string& path, Song& out) {
     MakeUpper(value_name);
 
     // handle the data
-    /* Don't use GetMainAndSubTitlesFromFullTitle; that's only for heuristically
-     * splitting other formats that *don't* natively support #SUBTITLE. */
     if (value_name == "TITLE") {
       out.main_title_ = params[1];
       this->SetSongTitle(params[1]);

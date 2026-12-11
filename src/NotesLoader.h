@@ -9,14 +9,6 @@ class Song;
 /** @brief Base class for step file loaders. */
 namespace NotesLoader {
 /**
- * @brief Identify the main and sub titles from a full title.
- * @param sFullTitle the full title.
- * @param sMainTitleOut the eventual main title.
- * @param sSubTitleOut the ventual sub title. */
-void GetMainAndSubTitlesFromFullTitle(
-    const std::string& full_title, std::string& main_title_out,
-    std::string& sub_title_out);
-/**
  * @brief Attempt to load a Song from the given directory.
  * @param sPath the path to the file.
  * @param out the Song in question.
