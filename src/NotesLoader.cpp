@@ -10,23 +10,44 @@
 #include "NotesLoaderSM.h"
 #include "NotesLoaderSMA.h"
 #include "NotesLoaderSSC.h"
+#include "RageUtil.h"
 #include "StdString.h"
 
 void NotesLoader::GetMainAndSubTitlesFromFullTitle(
     const std::string& full_title, std::string& main_title_out,
     std::string& sub_title_out) {
-  static const std::string_view kLeftSeps[] = {"\t", " -", " ~", " (", " ["};
+  struct LeftSeparator {
+    std::string_view text;
+    bool keep_opening_character;
+  };
+  static constexpr LeftSeparator kLeftSeps[] = {
+      {"\t", false}, {" -", false}, {" ~", true}, {" (", true}, {" [", true}};
 
+  size_t begin_index = std::string::npos;
+  const LeftSeparator* left_sep = nullptr;
   for (const auto& sep : kLeftSeps) {
-    size_t begin_index = full_title.find(sep);
-    if (begin_index != std::string::npos) {
-      main_title_out = Left(full_title, static_cast<int>(begin_index));
-      sub_title_out = full_title.substr(begin_index + 1);
-      return;
+    const size_t index = full_title.find(sep.text);
+    if (index != std::string::npos &&
+        (begin_index == std::string::npos || index < begin_index)) {
+      begin_index = index;
+      left_sep = &sep;
     }
   }
-  main_title_out = full_title;
-  sub_title_out = "";
+  if (left_sep == nullptr) {
+    main_title_out = full_title;
+    sub_title_out.clear();
+    return;
+  }
+
+  main_title_out = Left(full_title, static_cast<int>(begin_index));
+  size_t subtitle_start = begin_index + left_sep->text.size();
+  if (left_sep->keep_opening_character) {
+    --subtitle_start;
+  }
+  sub_title_out = full_title.substr(subtitle_start);
+  if (!left_sep->keep_opening_character) {
+    TrimLeft(sub_title_out);
+  }
 }
 
 bool NotesLoader::LoadFromDir(
