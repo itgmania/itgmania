@@ -82,6 +82,17 @@ NoteType NoteDataUtil::GetSmallestNoteTypeInRange(
 static void LoadFromSMNoteDataStringWithPlayer(
     NoteData& out, const std::string& sm_note_data, int start, int len,
     PlayerNumber pn, int num_tracks) {
+  if (len > 0 && num_tracks > 0) {
+    const size_t est_per_track =
+        static_cast<size_t>(len) /
+        (static_cast<size_t>(num_tracks) * (num_tracks + 1));
+    if (est_per_track > 0) {
+      for (int t = 0; t < num_tracks; ++t) {
+        out.ReserveAdditional(t, est_per_track);
+      }
+    }
+  }
+
   /* Don't allocate memory for the entire string, nor per measure. Instead, use
    * the in-place partial string split twice. By maintaining begin and end
    * pointers to each measure line we can perform this without copying the
