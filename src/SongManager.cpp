@@ -564,9 +564,6 @@ void SongManager::LoadSongDir(
 
       SongToLoad& song_to_load = songs_to_load[song_to_load_index];
 
-      // Is the LOG framework thread safe ?
-      LOG->Trace("Loading %s", song_to_load.song_dir_name_.c_str());
-
       Song* new_song = new Song;
       if (!new_song->LoadFromSongDir(song_to_load.song_dir_name_)) {
         // The song failed to load.
