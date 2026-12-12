@@ -186,7 +186,8 @@
 
 <xs:complexType name="Constant">
 	<xs:attribute name="name" type="IdentifierOrNonemptyString" use="required" />
-	<xs:attribute name="value" type="IdentifierStringOrNumber" use="required" />
+	<xs:attribute name="value" type="IdentifierStringOrNumber" use="optional" />
+	<xs:attribute name="removed" type="xs:string" use="optional" />
 </xs:complexType>
 </xs:schema>
 <!-- vim: set tw=0: -->

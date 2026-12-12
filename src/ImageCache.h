@@ -6,7 +6,6 @@
 #include "IniFile.h"
 #include "RageTextureID.h"
 
-class LoadingWindow;
 /** @brief Maintains a cache of reduced-quality images. */
 class ImageCache {
  public:
@@ -19,15 +18,11 @@ class ImageCache {
   void CacheImage(std::string image_dir, std::string image_path);
   void LoadImage(std::string image_dir, std::string image_path);
 
-  void Demand(std::string image_dir);
-  void Undemand(std::string image_dir);
-
   bool delay_save_cache_;
 
  private:
   static std::string GetImageCachePath(
       std::string image_dir, std::string image_path);
-  void UnloadAllImages();
   void CacheImageInternal(std::string image_dir, std::string image_path);
 
   IniFile image_data_;
