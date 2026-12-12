@@ -7,16 +7,35 @@ EXPORTS
     av_bsf_get_by_name
     av_bsf_get_class
     av_bsf_get_null_filter
+    av_bsf_graph_alloc
+    av_bsf_graph_alloc_filter
+    av_bsf_graph_config
+    av_bsf_graph_create_filter
+    av_bsf_graph_free
+    av_bsf_graph_get_filter
+    av_bsf_graph_source_needs_input
     av_bsf_init
+    av_bsf_init_dict
+    av_bsf_init_str
     av_bsf_iterate
+    av_bsf_link
     av_bsf_list_alloc
     av_bsf_list_append
     av_bsf_list_append2
     av_bsf_list_finalize
     av_bsf_list_free
     av_bsf_list_parse_str
+    av_bsf_pad_get_codec_ids
+    av_bsf_pad_get_name
     av_bsf_receive_packet
     av_bsf_send_packet
+    av_bsf_sink_get_packet
+    av_bsf_sink_get_parameters
+    av_bsf_sink_get_time_base
+    av_bsf_source_add_packet
+    av_bsf_source_close
+    av_bsf_source_get_status
+    av_bsf_source_parameters_set
     av_codec_ffversion
     av_codec_is_decoder
     av_codec_is_encoder
@@ -123,6 +142,7 @@ EXPORTS
     avcodec_descriptor_get
     avcodec_descriptor_get_by_name
     avcodec_descriptor_next
+    avcodec_encode_reconfigure
     avcodec_encode_subtitle
     avcodec_fill_audio_frame
     avcodec_find_best_pix_fmt_of_list
@@ -161,16 +181,13 @@ EXPORTS
     avpriv_codec_get_cap_skip_frame_fill_param
     avpriv_dca_convert_bitstream
     avpriv_dca_parse_core_frame_header
-    avpriv_exif_decode_ifd
     avpriv_find_start_code
     avpriv_fits_header_init
     avpriv_fits_header_parse_line
     avpriv_h264_has_num_reorder_frames
     avpriv_mpeg4audio_get_config2
     avpriv_mpegaudio_decode_header
-    avpriv_packet_list_free
-    avpriv_packet_list_get
-    avpriv_packet_list_put
+    avpriv_mpegaudio_decode_header2
     avpriv_pix_fmt_find
     avpriv_split_xiph_headers
     avpriv_tak_parse_streaminfo

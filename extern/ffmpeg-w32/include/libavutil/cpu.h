@@ -59,6 +59,7 @@
 #define AV_CPU_FLAG_BMI2        0x40000 ///< Bit Manipulation Instruction Set 2
 #define AV_CPU_FLAG_AVX512     0x100000 ///< AVX-512 functions: requires OS support even if YMM/ZMM registers aren't used
 #define AV_CPU_FLAG_AVX512ICL  0x200000 ///< F/CD/BW/DQ/VL/VNNI/IFMA/VBMI/VBMI2/VPOPCNTDQ/BITALG/GFNI/VAES/VPCLMULQDQ
+#define AV_CPU_FLAG_AVXVNNI    0x800000 ///< AVX-VNNI: VEX-coded VNNI, requires OS support for YMM registers
 #define AV_CPU_FLAG_SLOW_GATHER  0x2000000 ///< CPU has slow gathers.
 
 #define AV_CPU_FLAG_ALTIVEC      0x0001 ///< standard
@@ -82,6 +83,9 @@
 #define AV_CPU_FLAG_SME2         (1 <<14)
 #define AV_CPU_FLAG_SME_I16I64   (1 <<15)
 #define AV_CPU_FLAG_SETEND       (1 <<16)
+#define AV_CPU_FLAG_PMULL        (1 <<17)
+#define AV_CPU_FLAG_EOR3         (1 <<18)
+#define AV_CPU_FLAG_ARM_AES      (1 <<19)
 
 #define AV_CPU_FLAG_MMI          (1 << 0)
 #define AV_CPU_FLAG_MSA          (1 << 1)
@@ -92,18 +96,11 @@
 
 // RISC-V extensions
 #define AV_CPU_FLAG_RVI          (1 << 0) ///< I (full GPR bank)
-#if FF_API_RISCV_FD_ZBA
-#define AV_CPU_FLAG_RVF          (1 << 1) ///< F (single precision FP)
-#define AV_CPU_FLAG_RVD          (1 << 2) ///< D (double precision FP)
-#endif
 #define AV_CPU_FLAG_RVV_I32      (1 << 3) ///< Vectors of 8/16/32-bit int's */
 #define AV_CPU_FLAG_RVV_F32      (1 << 4) ///< Vectors of float's */
 #define AV_CPU_FLAG_RVV_I64      (1 << 5) ///< Vectors of 64-bit int's */
 #define AV_CPU_FLAG_RVV_F64      (1 << 6) ///< Vectors of double's
 #define AV_CPU_FLAG_RVB_BASIC    (1 << 7) ///< Basic bit-manipulations
-#if FF_API_RISCV_FD_ZBA
-#define AV_CPU_FLAG_RVB_ADDR     (1 << 8) ///< Address bit-manipulations
-#endif
 #define AV_CPU_FLAG_RV_ZVBB      (1 << 9) ///< Vector basic bit-manipulations
 #define AV_CPU_FLAG_RV_MISALIGNED (1 <<10) ///< Fast misaligned accesses
 #define AV_CPU_FLAG_RVB          (1 <<11) ///< B (bit manipulations)
