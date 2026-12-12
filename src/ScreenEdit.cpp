@@ -117,8 +117,6 @@ AutoScreenMessage(SM_BackFromStepsData);
 AutoScreenMessage(SM_BackFromOptions);
 AutoScreenMessage(SM_BackFromSongInformation);
 AutoScreenMessage(SM_BackFromBGChange);
-AutoScreenMessage(SM_BackFromInsertTapAttack);
-AutoScreenMessage(SM_BackFromInsertTapAttackPlayerOptions);
 AutoScreenMessage(SM_BackFromAttackAtTime);
 AutoScreenMessage(SM_BackFromInsertStepAttack);
 AutoScreenMessage(SM_BackFromAddingModToExistingAttack);
@@ -183,7 +181,6 @@ void ScreenEdit::InitEditMappings() {
 
   name_to_edit_button["RIGHT_SIDE"] = EDIT_BUTTON_RIGHT_SIDE;
   name_to_edit_button["LAY_ROLL"] = EDIT_BUTTON_LAY_ROLL;
-  name_to_edit_button["LAY_TAP_ATTACK"] = EDIT_BUTTON_LAY_TAP_ATTACK;
   name_to_edit_button["REMOVE_NOTE"] = EDIT_BUTTON_REMOVE_NOTE;
 
   name_to_edit_button["CYCLE_TAP_LEFT"] = EDIT_BUTTON_CYCLE_TAP_LEFT;
@@ -1710,15 +1707,6 @@ static std::string GetOneBakedRandomFile(Song* song, bool try_genre = true) {
   return names.empty() ? std::string() : names[RandomInt(names.size())];
 }
 
-static MenuDef g_InsertTapAttack(
-    "ScreenMiniMenuInsertTapAttack",
-    MenuRowDef(
-        -1, "Duration seconds", true, EditMode_Practice, true, false, 3, "5",
-        "10", "15", "20", "25", "30", "35", "40", "45"),  // TODO: Replace
-    MenuRowDef(
-        -1, "Set modifiers", true, EditMode_Practice, true, true, 0,
-        "Press Start"));
-
 static MenuDef g_InsertCourseAttack(
     "ScreenMiniMenuInsertCourseAttack",
     MenuRowDef(
@@ -1737,9 +1725,6 @@ static MenuDef g_CourseMode(
         -1, "Play mods from course", true, EditMode_Practice, true, false, 0,
         nullptr));
 
-// HACK: need to remember the track we're inserting on so that we can lay the
-// attack note after coming back from menus.
-static int g_iLastInsertTapAttackTrack = -1;
 static float g_fLastInsertAttackDurationSeconds = -1;
 static float g_fLastInsertAttackPositionSeconds = -1;
 static BackgroundLayer g_CurrentBGChangeLayer = BACKGROUND_LAYER_Invalid;
@@ -3119,9 +3104,6 @@ bool ScreenEdit::InputEdit(const InputEventPlus& input, EditButton edit_b) {
         note_data_edit_.SetTapNote(col, song_index, TAP_EMPTY);
         // Don't CheckNumberOfNotesAndUndo.  We don't want to revert any change
         // that removes notes.
-      } else if (EditIsBeingPressed(EDIT_BUTTON_LAY_TAP_ATTACK)) {
-        g_iLastInsertTapAttackTrack = col;
-        EditMiniMenu(&g_InsertTapAttack, SM_BackFromInsertTapAttack);
       } else {
         sound_add_note_.Play(true);
         SetDirty(true);
@@ -4972,27 +4954,6 @@ void ScreenEdit::HandleScreenMessage(const ScreenMessage sm) {
 
     // stop any music that screen may have been playing
     SOUND->StopMusic();
-  } else if (sm == SM_BackFromInsertTapAttack) {
-    int duration_choice = ScreenMiniMenu::last_answers_[0];
-    g_fLastInsertAttackDurationSeconds =
-        StringToFloat(g_InsertTapAttack.rows_[0].choices_[duration_choice]);
-
-    SCREENMAN->AddNewScreenToTop(
-        SET_MOD_SCREEN, SM_BackFromInsertTapAttackPlayerOptions);
-  } else if (sm == SM_BackFromInsertTapAttackPlayerOptions) {
-    PlayerOptions chosen =
-        GAMESTATE->player_state_[main_player_]->player_options_.GetPreferred();
-    std::string s_mods = chosen.GetString();
-    const int row = BeatToNoteRow(GAMESTATE->position_.song_beat_);
-
-    TapNote tn(
-        TapNoteType_Attack, TapNoteSubType_Invalid, TapNoteSource_Original,
-        s_mods, g_fLastInsertAttackDurationSeconds, -1);
-    tn.pn_ = input_player_number_;
-    SetDirty(true);
-    SaveUndo("Add Attack");
-    note_data_edit_.SetTapNote(g_iLastInsertTapAttackTrack, row, tn);
-    CheckNumberOfNotesAndUndo();
   } else if (
       sm == SM_BackFromEditingAttackStart &&
       !ScreenTextEntry::cancelled_last_) {

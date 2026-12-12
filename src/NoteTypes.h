@@ -4,6 +4,7 @@
 #define NOTE_TYPES_H
 
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 #include "EnumHelper.h"
@@ -17,7 +18,12 @@ class XNode;
 struct TapNoteResult {
   /** @brief Set up the TapNoteResult with default values. */
   TapNoteResult()
-      : tns_(TNS_None), tap_note_offset_(0.f), hidden_(false), held_(false) {}
+      : tns_(TNS_None),
+        early_tns_(TNS_None),
+        tap_note_offset_(0.f),
+        early_tap_note_offset_(0.f),
+        hidden_(false),
+        held_(false) {}
   /** @brief The TapNoteScore that was achieved by the player. */
   TapNoteScore tns_;
   /** @brief The TapNoteScore of any early hits of this tap note. */
@@ -108,7 +114,7 @@ struct HoldNoteResult {
 };
 
 /** @brief What is the TapNote's core type? */
-enum TapNoteType {
+enum TapNoteType : uint8_t {
   TapNoteType_Empty,    /**< There is no note here. */
   TapNoteType_Tap,      /**< The player simply steps on this. */
   TapNoteType_HoldHead, /**< This is graded like the Tap type, but should be
@@ -131,7 +137,7 @@ const std::string& TapNoteTypeToLocalizedString(TapNoteType tnt);
 LuaDeclareType(TapNoteType);
 
 /** @brief The list of a TapNote's sub types. */
-enum TapNoteSubType {
+enum TapNoteSubType : uint8_t {
   TapNoteSubType_Hold, /**< The start of a traditional hold note. */
   TapNoteSubType_Roll, /**< The start of a roll note that must be hit
                           repeatedly. */
@@ -144,7 +150,7 @@ const std::string& TapNoteSubTypeToLocalizedString(TapNoteSubType tnst);
 LuaDeclareType(TapNoteSubType);
 
 /** @brief The different places a TapNote could come from. */
-enum TapNoteSource {
+enum TapNoteSource : uint8_t {
   TapNoteSource_Original, /**< This note is part of the original NoteData. */
   TapNoteSource_Addition, /**< This note is additional note added by a
                              transform. */
@@ -164,21 +170,18 @@ struct TapNote {
   TapNoteSubType sub_type_;
   /** @brief The originating source of the TapNote. */
   TapNoteSource source_;
-  /** @brief The result of hitting or missing the TapNote. */
-  TapNoteResult result_;
   /** @brief The Player that is supposed to hit this note. This is mainly for
    * Routine Mode. */
   PlayerNumber pn_;
-
-  // used only if Type == attack:
-  std::string attack_modifiers_;
-  float attack_duration_seconds_;
 
   // Index into Song's vector of keysound files if nonnegative:
   int keysound_index_;
 
   // also used for hold_head only:
   int duration_;
+
+  /** @brief The result of hitting or missing the TapNote. */
+  TapNoteResult result_;
   HoldNoteResult hold_result_;
 
   // XML
@@ -191,26 +194,21 @@ struct TapNote {
       : type_(TapNoteType_Empty),
         sub_type_(TapNoteSubType_Invalid),
         source_(TapNoteSource_Original),
-        result_(),
         pn_(PLAYER_INVALID),
-        attack_modifiers_(""),
-        attack_duration_seconds_(0),
         keysound_index_(-1),
         duration_(0),
+        result_(),
         hold_result_() {}
   TapNote(
       TapNoteType type, TapNoteSubType sub_type, TapNoteSource source,
-      std::string attack_modifiers, float attack_duration_seconds,
       int keysound_index)
       : type_(type),
         sub_type_(sub_type),
         source_(source),
-        result_(),
         pn_(PLAYER_INVALID),
-        attack_modifiers_(attack_modifiers),
-        attack_duration_seconds_(attack_duration_seconds),
         keysound_index_(keysound_index),
         duration_(0),
+        result_(),
         hold_result_() {
     if (type > TapNoteType_Fake) {
       LOG->Trace(
@@ -233,12 +231,6 @@ struct TapNote {
       return false;
     }
     if (source_ != other.source_) {
-      return false;
-    }
-    if (attack_modifiers_ != other.attack_modifiers_) {
-      return false;
-    }
-    if (attack_duration_seconds_ != other.attack_duration_seconds_) {
       return false;
     }
     if (keysound_index_ != other.keysound_index_) {
@@ -265,7 +257,6 @@ extern TapNote TAP_ORIGINAL_HOLD_HEAD;      // '2'
 extern TapNote TAP_ORIGINAL_ROLL_HEAD;      // '4'
 extern TapNote TAP_ORIGINAL_MINE;           // 'M'
 extern TapNote TAP_ORIGINAL_LIFT;           // 'L'
-extern TapNote TAP_ORIGINAL_ATTACK;         // 'A'
 extern TapNote TAP_ORIGINAL_AUTO_KEYSOUND;  // 'K'
 extern TapNote TAP_ORIGINAL_FAKE;           // 'F'
 // extern TapNote TAP_ORIGINAL_MINE_HEAD;	// 'N' (tentative, we'll see

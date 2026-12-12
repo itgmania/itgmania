@@ -1568,22 +1568,12 @@ void NoteDisplay::DrawTap(
     actor = GetTapActor(tap_note_, NotePart_Tap, beat);
   }
 
-  if (tn.type_ == TapNoteType_Attack) {
-    Message msg("SetAttack");
-    msg.SetParam("Modifiers", tn.attack_modifiers_);
-    actor->HandleMessage(msg);
-  }
-
   const float y_offset =
       ArrowEffects::GetYOffset(player_state_, column_args.column_, beat);
   // this is the line that forces the (1,1,1,x) part of the noteskin diffuse -aj
   DrawActor(
       tn, actor, part, field_args, column_args, y_offset, beat, is_addition,
       percent_fade_to_fail, 1.0f, false);
-
-  if (tn.type_ == TapNoteType_Attack) {
-    actor->PlayCommand("UnsetAttack");
-  }
 }
 
 void NoteColumnRenderer::UpdateReceptorGhostStuff(Actor* receptor) const {
