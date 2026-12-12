@@ -24,3 +24,5 @@ updates:
     # Check for updates once a month
     schedule:
       interval: "monthly"
+    ignore:
+      - dependency-name: "extern/ffmpeg"
