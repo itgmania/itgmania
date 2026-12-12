@@ -104,3 +104,47 @@ TEST_F(RageFileManagerCacheTest, ReadStringFullPartialAndSeek) {
   EXPECT_EQ(data, payload.substr(payload.size() - 25));
   EXPECT_TRUE(in.AtEOF());
 }
+
+TEST_F(RageFileManagerCacheTest, ReadOpenExactCaseInsensitiveAndErrors) {
+  const std::string exact_path =
+      std::string(kTestDir) + "MixedDir/TestFile.Txt";
+  const std::string lower_path =
+      std::string(kTestDir) + "mixeddir/testfile.txt";
+  {
+    RageFile out;
+    ASSERT_TRUE(out.Open(exact_path, RageFile::WRITE));
+    ASSERT_EQ(out.Write("payload"), 7);
+    out.Close();
+  }
+
+  // Exact-case fast path.
+  {
+    RageFile in;
+    ASSERT_TRUE(in.Open(exact_path, RageFile::READ));
+    std::string data;
+    ASSERT_EQ(in.Read(data), 7);
+    EXPECT_EQ(data, "payload");
+  }
+
+  // Case-insensitive fallback via FilenameDB.
+  {
+    RageFile in;
+    ASSERT_TRUE(in.Open(lower_path, RageFile::READ));
+    std::string data;
+    ASSERT_EQ(in.Read(data), 7);
+    EXPECT_EQ(data, "payload");
+  }
+
+  // Missing file fails cleanly.
+  {
+    RageFile in;
+    EXPECT_FALSE(
+        in.Open(std::string(kTestDir) + "does_not_exist.txt", RageFile::READ));
+  }
+
+  // Opening a directory for read fails cleanly.
+  {
+    RageFile in;
+    EXPECT_FALSE(in.Open(std::string(kTestDir) + "MixedDir", RageFile::READ));
+  }
+}
