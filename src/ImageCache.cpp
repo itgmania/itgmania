@@ -4,8 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "ActorUtil.h"
@@ -80,7 +80,7 @@ static const int IMAGE_CACHE_VERSION = 1;
 
 ImageCache* IMAGECACHE;  // global and accessible from anywhere in our program
 
-static std::map<std::string, RageSurface*> g_ImagePathToImage;
+static std::unordered_map<std::string, RageSurface*> g_ImagePathToImage;
 static int g_iDemandRefcount = 0;
 
 /* Synchronizes access to g_ImagePathToImage and ImageCache::ImageData. */
@@ -186,12 +186,11 @@ void ImageCache::LoadImage(std::string image_dir, std::string image_path) {
 
     {
       LockMut(g_ImageCacheMutex);
-      if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
+      if (!g_ImagePathToImage.try_emplace(image_path, image).second) {
         /* already loaded */
         delete image;
-      } else {
-        g_ImagePathToImage[image_path] = image;
       }
+      return;
     }
   }
 }
