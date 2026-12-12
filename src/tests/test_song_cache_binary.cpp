@@ -398,7 +398,9 @@ TEST_F(SongCacheBinaryTest, FullRoundTrip) {
   ASSERT_TRUE(SongCacheBinary::Write(expected, path));
 
   Song actual;
-  ASSERT_TRUE(SongCacheBinary::Read(actual, path, false));
+  ASSERT_EQ(
+      SongCacheBinary::Read(actual, path, false),
+      SongCacheBinary::ReadResult::kLoaded);
   EXPECT_EQ(actual.song_timing_.file_, path);
   ExpectSongsEqual(expected, actual);
 }
@@ -410,7 +412,9 @@ TEST_F(SongCacheBinaryTest, DefaultSongRoundTrip) {
   ASSERT_TRUE(SongCacheBinary::Write(expected, path));
 
   Song actual;
-  ASSERT_TRUE(SongCacheBinary::Read(actual, path, false));
+  ASSERT_EQ(
+      SongCacheBinary::Read(actual, path, false),
+      SongCacheBinary::ReadResult::kLoaded);
   ExpectSongsEqual(expected, actual);
 }
 
@@ -434,7 +438,9 @@ TEST_F(SongCacheBinaryTest, SkipsAutogenAndProfileSteps) {
   ASSERT_TRUE(SongCacheBinary::Write(expected, path));
 
   Song actual;
-  ASSERT_TRUE(SongCacheBinary::Read(actual, path, false));
+  ASSERT_EQ(
+      SongCacheBinary::Read(actual, path, false),
+      SongCacheBinary::ReadResult::kLoaded);
   ASSERT_EQ(actual.GetAllSteps().size(), 1u);
   EXPECT_TRUE(actual.GetUnknownStyleSteps().empty());
   EXPECT_EQ(actual.GetAllSteps()[0]->GetChartName(), "Normal");
@@ -443,7 +449,9 @@ TEST_F(SongCacheBinaryTest, SkipsAutogenAndProfileSteps) {
 
 TEST_F(SongCacheBinaryTest, MissingFileFails) {
   Song song;
-  EXPECT_FALSE(SongCacheBinary::Read(song, CachePath("missing.bin"), false));
+  EXPECT_EQ(
+      SongCacheBinary::Read(song, CachePath("missing.bin"), false),
+      SongCacheBinary::ReadResult::kNotFound);
 }
 
 TEST_F(SongCacheBinaryTest, EmptyFileFails) {
@@ -451,7 +459,9 @@ TEST_F(SongCacheBinaryTest, EmptyFileFails) {
   ASSERT_TRUE(WriteBytes(path, ""));
 
   Song song;
-  EXPECT_FALSE(SongCacheBinary::Read(song, path, false));
+  EXPECT_EQ(
+      SongCacheBinary::Read(song, path, false),
+      SongCacheBinary::ReadResult::kInvalid);
 }
 
 TEST_F(SongCacheBinaryTest, BadMagicFails) {
@@ -459,7 +469,9 @@ TEST_F(SongCacheBinaryTest, BadMagicFails) {
   ASSERT_TRUE(WriteBytes(path, "not a cache file"));
 
   Song song;
-  EXPECT_FALSE(SongCacheBinary::Read(song, path, false));
+  EXPECT_EQ(
+      SongCacheBinary::Read(song, path, false),
+      SongCacheBinary::ReadResult::kInvalid);
 }
 
 TEST_F(SongCacheBinaryTest, WrongVersionFails) {
@@ -472,7 +484,9 @@ TEST_F(SongCacheBinaryTest, WrongVersionFails) {
   ASSERT_TRUE(WriteBytes(path, data));
 
   Song song;
-  EXPECT_FALSE(SongCacheBinary::Read(song, path, false));
+  EXPECT_EQ(
+      SongCacheBinary::Read(song, path, false),
+      SongCacheBinary::ReadResult::kInvalid);
 }
 
 }  // namespace

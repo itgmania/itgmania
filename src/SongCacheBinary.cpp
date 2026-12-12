@@ -651,19 +651,19 @@ bool Write(const Song& song, const std::string& path) {
   return f.Flush() != -1;
 }
 
-bool Read(Song& song, const std::string& path, bool tidy_up_data) {
+ReadResult Read(Song& song, const std::string& path, bool tidy_up_data) {
   RageFile f;
   if (!f.Open(path, RageFile::READ)) {
-    return false;
+    return ReadResult::kNotFound;
   }
   std::string data;
   if (f.Read(data) == -1) {
-    return false;
+    return ReadResult::kInvalid;
   }
 
   Reader r(data.data(), data.size());
   if (!ReadHeader(r)) {
-    return false;
+    return ReadResult::kInvalid;
   }
 
   song.song_timing_.file_ = path;
@@ -672,13 +672,13 @@ bool Read(Song& song, const std::string& path, bool tidy_up_data) {
 
   ReadSong(r, song);
   if (!r.Ok()) {
-    return false;
+    return ReadResult::kInvalid;
   }
 
   if (tidy_up_data) {
     song.TidyUpData(true);
   }
-  return true;
+  return ReadResult::kLoaded;
 }
 
 }  // namespace SongCacheBinary

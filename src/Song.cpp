@@ -291,37 +291,38 @@ bool Song::LoadFromSongDir(
 
   SetSongDirAndGroup(dir, from_profile);
 
-  bool use_cache = loaded_from_profile_ == ProfileSlot_Invalid;
+  bool use_cache =
+      loaded_from_profile_ == ProfileSlot_Invalid && !load_autosave;
 
   std::string cache_file_path;
-  if (loaded_from_profile_ == ProfileSlot_Invalid) {
-    // First, look in the cache for this song (without loading NoteData)
-    unsigned cache_hash = SONGINDEX->GetCacheHash(song_dir_);
-    cache_file_path = GetCacheFilePath();
-
-    if (!DoesFileExist(cache_file_path)) {
-      use_cache = false;
-    } else if (
-        !PREFSMAN->fast_load_ && GetHashForDirectory(song_dir_) != cache_hash) {
-      use_cache = false;
-    }  // this cache is out of date
-    else if (load_autosave) {
-      use_cache = false;
+  if (use_cache) {
+    // First, look in the cache for this song (without loading NoteData).
+    if (!PREFSMAN->fast_load_) {
+      unsigned cache_hash = SONGINDEX->GetCacheHash(song_dir_);
+      if (cache_hash == 0 || GetHashForDirectory(song_dir_) != cache_hash) {
+        use_cache = false;  // this cache is missing or out of date
+      }
+    }
+    if (use_cache) {
+      cache_file_path = GetCacheFilePath();
     }
   }
 
   if (use_cache) {
-    bool loaded_from_cache = SongCacheBinary::Read(*this, cache_file_path);
+    SongCacheBinary::ReadResult read_result =
+        SongCacheBinary::Read(*this, cache_file_path);
 
     // If cache loading failed, fall back to parsing the source files.
-    if (!loaded_from_cache) {
-      LOG->Warn(
-          "Couldn't load cache for '%s'; falling back to source simfiles.",
-          song_dir_.c_str());
-      // Read() can fail after partially filling the song, so discard it and
-      // rebuild the location fields from the inputs before parsing source.
-      Reset();
-      SetSongDirAndGroup(dir, from_profile);
+    if (read_result != SongCacheBinary::ReadResult::kLoaded) {
+      if (read_result == SongCacheBinary::ReadResult::kInvalid) {
+        LOG->Warn(
+            "Couldn't load cache for '%s'; falling back to source simfiles.",
+            song_dir_.c_str());
+        // Read() can fail after partially filling the song, so discard it and
+        // rebuild the location fields from the inputs before parsing source.
+        Reset();
+        SetSongDirAndGroup(dir, from_profile);
+      }
       use_cache = false;
     }
 

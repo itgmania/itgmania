@@ -409,6 +409,12 @@ void ImageCache::CacheImage(std::string image_dir, std::string image_path) {
     return;
   }
 
+  if (PREFSMAN->fast_load_ &&
+      PREFSMAN->image_cache_ == IMGCACHE_LOW_RES_PRELOAD) {
+    LoadImage(image_dir, image_path);
+    return;
+  }
+
   const std::string cache_path = GetImageCachePath(image_dir, image_path);
 
   /* Check the full file hash.  If it's the loaded and identical, don't recache.
