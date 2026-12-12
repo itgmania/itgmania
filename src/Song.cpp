@@ -673,19 +673,6 @@ void Song::TidyUpData(
   }
 
   if (!from_cache) {
-    if (this->artist_ == "The Dancing Monkeys Project" &&
-        this->main_title_.find_first_of('-') != std::string::npos) {
-      // Dancing Monkeys had a bug/feature where the artist was replaced.
-      // Restore it.
-      std::vector<std::string> title_parts;
-      split(this->main_title_, "-", title_parts);
-      this->artist_ = title_parts.front();
-      Trim(this->artist_);
-      title_parts.erase(title_parts.begin());
-      this->main_title_ = join("-", title_parts);
-      Trim(this->main_title_);
-    }
-
     Trim(main_title_);
     Trim(sub_title_);
     Trim(artist_);
