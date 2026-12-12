@@ -77,6 +77,7 @@ static void InitVectors(
   }
 }
 
+template <int kBytesPerPixel>
 static void ZoomSurface(const RageSurface* src, RageSurface* dst) {
   /* For each destination coordinate, two source rows, two source columns
    * and the percentage of the first row and first column: */
@@ -99,12 +100,12 @@ static void ZoomSurface(const RageSurface* src, RageSurface* dst) {
 
     for (int x = 0; x < width; x++) {
       // Grab pointers to the sampled pixels:
-      const uint8_t* c00 = csp + esx0[x] * 4;
-      const uint8_t* c01 = csp + esx1[x] * 4;
-      const uint8_t* c10 = ncsp + esx0[x] * 4;
-      const uint8_t* c11 = ncsp + esx1[x] * 4;
+      const uint8_t* c00 = csp + esx0[x] * kBytesPerPixel;
+      const uint8_t* c01 = csp + esx1[x] * kBytesPerPixel;
+      const uint8_t* c10 = ncsp + esx0[x] * kBytesPerPixel;
+      const uint8_t* c11 = ncsp + esx1[x] * kBytesPerPixel;
 
-      for (int c = 0; c < 4; ++c) {
+      for (int c = 0; c < kBytesPerPixel; ++c) {
         uint32_t x0 = uint32_t(c00[c]) * ex0[x];
         x0 += uint32_t(c01[c]) * (16777216 - ex0[x]);
         x0 >>= 24;
@@ -118,7 +119,7 @@ static void ZoomSurface(const RageSurface* src, RageSurface* dst) {
       }
 
       // Advance destination pointer.
-      dp += 4;
+      dp += kBytesPerPixel;
     }
   }
 }
@@ -134,8 +135,8 @@ void RageSurfaceUtils::Zoom(RageSurface*& src, int dstwidth, int dstheight) {
     return;
   }
 
-  // resize currently only does RGBA8888
-  if (src->fmt_.bytes_per_pixel_ != 4) {
+  // Resize supports 24-bit RGB888 and 32-bit RGBA8888 directly.
+  if (src->fmt_.bytes_per_pixel_ != 3 && src->fmt_.bytes_per_pixel_ != 4) {
     RageSurfaceUtils::ConvertSurface(
         src, src->w_, src->h_, 32, 0x000000FF, 0x0000FF00, 0x00FF0000,
         0xFF000000);
@@ -155,10 +156,15 @@ void RageSurfaceUtils::Zoom(RageSurface*& src, int dstwidth, int dstheight) {
     int target_height = std::lrint(src->h_ * yscale);
 
     RageSurface* dst = CreateSurface(
-        target_width, target_height, 32, src->format_->rmask_,
-        src->format_->gmask_, src->format_->bmask_, src->format_->amask_);
+        target_width, target_height, src->fmt_.bits_per_pixel_,
+        src->format_->rmask_, src->format_->gmask_, src->format_->bmask_,
+        src->format_->amask_);
 
-    ZoomSurface(src, dst);
+    if (src->fmt_.bytes_per_pixel_ == 3) {
+      ZoomSurface<3>(src, dst);
+    } else {
+      ZoomSurface<4>(src, dst);
+    }
 
     delete src;
 
