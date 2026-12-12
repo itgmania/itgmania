@@ -2515,33 +2515,6 @@ void Player::Step(
             player_state_->player_controller_));
     }
 
-    // handle attack notes
-    if (p_tn->type_ == TapNoteType_Attack && score == TNS_W2) {
-      score = TNS_None;  // don't score this as anything
-
-      sound_attack_launch_.Play(false);
-
-      // put attack in effect
-      Attack attack(
-          ATTACK_LEVEL_1,
-          -1,  // now
-          p_tn->attack_duration_seconds_, p_tn->attack_modifiers_, true, false);
-
-      // TODO: Remove use of PlayerNumber
-      PlayerNumber to_attack = OPPOSITE_PLAYER[player_state_->player_number_];
-      PlayerState* player_state_to_attack = GAMESTATE->player_state_[to_attack];
-      player_state_to_attack->LaunchAttack(attack);
-
-      // remove all TapAttacks on this row
-      for (int t = 0; t < note_data_.GetNumTracks(); t++) {
-        const TapNote& tn =
-            note_data_.GetTapNote(t, row_of_overlapping_note_or_row);
-        if (tn.type_ == TapNoteType_Attack) {
-          HideNote(t, row_of_overlapping_note_or_row);
-        }
-      }
-    }
-
     if (player_state_->player_controller_ == PC_HUMAN && score >= TNS_W3) {
       AdjustSync::HandleAutosync(note_offset, step_seconds);
     }

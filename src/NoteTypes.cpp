@@ -1,5 +1,7 @@
 #include "NoteTypes.h"
 
+#include <string>
+
 #include "EnumHelper.h"
 #include "GameConstantsAndTypes.h"
 #include "LuaManager.h"
@@ -8,38 +10,28 @@
 #include "global.h"
 
 TapNote TAP_EMPTY(
-    TapNoteType_Empty, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_Empty, TapNoteSubType_Invalid, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_TAP(
-    TapNoteType_Tap, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0, -1);
+    TapNoteType_Tap, TapNoteSubType_Invalid, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_LIFT(
-    TapNoteType_Lift, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_Lift, TapNoteSubType_Invalid, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_HOLD_HEAD(
-    TapNoteType_HoldHead, TapNoteSubType_Hold, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_HoldHead, TapNoteSubType_Hold, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_ROLL_HEAD(
-    TapNoteType_HoldHead, TapNoteSubType_Roll, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_HoldHead, TapNoteSubType_Roll, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_MINE(
-    TapNoteType_Mine, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0,
-    -1);
-TapNote TAP_ORIGINAL_ATTACK(
-    TapNoteType_Attack, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_Mine, TapNoteSubType_Invalid, TapNoteSource_Original, -1);
 TapNote TAP_ORIGINAL_AUTO_KEYSOUND(
     TapNoteType_AutoKeysound, TapNoteSubType_Invalid, TapNoteSource_Original,
-    "", 0, -1);
+    -1);
 TapNote TAP_ORIGINAL_FAKE(
-    TapNoteType_Fake, TapNoteSubType_Invalid, TapNoteSource_Original, "", 0,
-    -1);
+    TapNoteType_Fake, TapNoteSubType_Invalid, TapNoteSource_Original, -1);
 // TapNote TAP_ORIGINAL_MINE_HEAD ( TapNoteType_HoldHead, TapNoteSubType_Mine,
-// TapNoteSource_Original, "", 0, -1 );
+// TapNoteSource_Original, -1 );
 TapNote TAP_ADDITION_TAP(
-    TapNoteType_Tap, TapNoteSubType_Invalid, TapNoteSource_Addition, "", 0, -1);
+    TapNoteType_Tap, TapNoteSubType_Invalid, TapNoteSource_Addition, -1);
 TapNote TAP_ADDITION_MINE(
-    TapNoteType_Mine, TapNoteSubType_Invalid, TapNoteSource_Addition, "", 0,
-    -1);
+    TapNoteType_Mine, TapNoteSubType_Invalid, TapNoteSource_Addition, -1);
 
 static const char* TapNoteTypeNames[] = {
     "Empty", "Tap",    "HoldHead",     "HoldTail", "Mine",
@@ -225,8 +217,14 @@ class LunaTapNote : public Luna<TapNote> {
   DEFINE_METHOD(GetTapNoteSubType, sub_type_);
   DEFINE_METHOD(GetTapNoteSource, source_);
   DEFINE_METHOD(GetPlayerNumber, pn_);
-  DEFINE_METHOD(GetAttackModifiers, attack_modifiers_);
-  DEFINE_METHOD(GetAttackDuration, attack_duration_seconds_);
+  static int GetAttackModifiers(T* /*p*/, lua_State* L) {
+    lua_pushstring(L, "");
+    return 1;
+  }
+  static int GetAttackDuration(T* /*p*/, lua_State* L) {
+    lua_pushnumber(L, 0.0f);
+    return 1;
+  }
   DEFINE_METHOD(GetKeysoundIndex, keysound_index_);
   static int GetHoldDuration(T* p, lua_State* L) {
     lua_pushnumber(L, NoteRowToBeat(p->duration_));

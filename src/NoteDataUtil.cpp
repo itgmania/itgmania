@@ -195,7 +195,6 @@ static void LoadFromSMNoteDataStringWithPlayer(
           case 'M':
             tn = TAP_ORIGINAL_MINE;
             break;
-          // case 'A': tn = TAP_ORIGINAL_ATTACK;			break;
           case 'K':
             tn = TAP_ORIGINAL_AUTO_KEYSOUND;
             break;
@@ -448,11 +447,6 @@ void NoteDataUtil::GetSMNoteDataString(
           }
           ret.push_back(c);
 
-          if (tn.type_ == TapNoteType_Attack) {
-            ret.append(ssprintf(
-                "{%s:%.2f}", tn.attack_modifiers_.c_str(),
-                tn.attack_duration_seconds_));
-          }
           // hey maybe if we have TapNoteType_Item we can do things here.
           if (tn.keysound_index_ >= 0) {
             ret.append(ssprintf("[%d]", tn.keysound_index_));
