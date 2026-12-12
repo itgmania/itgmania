@@ -7,7 +7,10 @@
 #include "NoteAnnotation.h"
 #include "NoteData.h"
 #include "NoteTypes.h"
+#include "PlayerNumber.h"
+#include "Song.h"
 #include "StepParity.h"
+#include "Steps.h"
 #include "TechCounts.h"
 #include "TimingData.h"
 #include "TimingSegments.h"
@@ -16,7 +19,8 @@ namespace {
 
 TechCounts AnalyzePattern(
     StepsType steps_type, const std::vector<std::string>& pattern,
-    float bpm = 120.0f, int rows_per_step = 24) {
+    float bpm = 120.0f, int rows_per_step = 24,
+    std::vector<NoteAnnotation>* annotations_out = nullptr) {
   const StepParity::StageLayout* layout =
       StepParity::GetStageLayout(steps_type);
   EXPECT_NE(layout, nullptr);
@@ -41,8 +45,8 @@ TechCounts AnalyzePattern(
   std::vector<StepParity::Row> rows = StepParity::Analyze(*layout, nd, timing);
   TechCounts counts;
   counts.Zero();
-  std::vector<NoteAnnotation> annotations;
-  TechCounts::CalculateTechCountsFromRows(rows, layout, counts, annotations);
+  TechCounts::CalculateTechCountsFromRows(
+      rows, layout, counts, annotations_out);
   return counts;
 }
 
@@ -104,6 +108,53 @@ TEST(StepParityTest, DoubleBasicStream) {
 TEST(StepParityTest, EmptyChart) {
   TechCounts counts = AnalyzePattern(StepsType_dance_single, {});
   FOREACH_ENUM(TechCountsCategory, cat) { EXPECT_EQ(counts[cat], 0); }
+}
+
+TEST(StepParityTest, NoteAnnotations) {
+  std::vector<NoteAnnotation> annotations;
+  AnalyzePattern(
+      StepsType_dance_single,
+      {"1000", "0001", "1000", "0100", "0001", "0100", "1000"}, 120.0f, 24,
+      &annotations);
+  ASSERT_EQ(annotations.size(), 7u);
+  EXPECT_FLOAT_EQ(annotations[0].beat_, 0.0f);
+  EXPECT_FLOAT_EQ(annotations[4].beat_, 2.0f);
+  EXPECT_EQ(annotations[0].where_the_feet_are_[StepParity::Foot_LeftHeel], 0);
+  EXPECT_TRUE(annotations[4].tech_.test(TechCountsCategory_Crossovers));
+  EXPECT_TRUE(annotations[4].tech_.test(TechCountsCategory_FullCrossovers));
+  EXPECT_FALSE(annotations[4].tech_.test(TechCountsCategory_Jacks));
+}
+
+TEST(StepParityTest, StepsGetNoteAnnotationsOnDemand) {
+  Song song;
+  song.song_timing_.AddSegment(BPMSegment(0, 120.0f));
+
+  Steps* single = song.CreateSteps();
+  single->steps_type_ = StepsType_dance_single;
+  single->SetSMNoteData("1000\n0001\n1000\n0100\n0001\n0100\n1000\n0000\n");
+  song.AddSteps(single);
+
+  std::vector<NoteAnnotation> annotations =
+      single->GetNoteAnnotations(PLAYER_1);
+  ASSERT_EQ(annotations.size(), 7u);
+  EXPECT_FLOAT_EQ(annotations[0].beat_, 0.0f);
+  EXPECT_TRUE(annotations[4].tech_.test(TechCountsCategory_FullCrossovers));
+
+  Steps* couple = song.CreateSteps();
+  couple->steps_type_ = StepsType_dance_couple;
+  // P1 has 1 tap on beat 0; P2 has 2 taps on beats 0 and 1.
+  couple->SetSMNoteData("10001000\n00000001\n00000000\n00000000\n");
+  song.AddSteps(couple);
+
+  EXPECT_EQ(couple->GetNoteAnnotations(PLAYER_1).size(), 1u);
+  EXPECT_EQ(couple->GetNoteAnnotations(PLAYER_2).size(), 2u);
+
+  Steps* pump = song.CreateSteps();
+  pump->steps_type_ = StepsType_pump_single;
+  pump->SetSMNoteData("10000\n01000\n00100\n00010\n");
+  song.AddSteps(pump);
+
+  EXPECT_TRUE(pump->GetNoteAnnotations(PLAYER_1).empty());
 }
 
 }  // namespace

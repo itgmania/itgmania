@@ -403,7 +403,6 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
   }
 
   FOREACH_PlayerNumber(pn) tech_counts_[pn].Zero();
-  note_annotations_.clear();
 
   const StepParity::StageLayout* layout =
       StepParity::GetStageLayout(this->steps_type_);
@@ -417,15 +416,7 @@ void Steps::CalculateTechCounts(const NoteData& temp_note_data) {
   auto analyze_player = [&](const NoteData& note_data, TechCounts& out) {
     std::vector<StepParity::Row> rows =
         StepParity::Analyze(*layout, note_data, *timing);
-
-    std::vector<NoteAnnotation> temp_note_annotations;
-    TechCounts::CalculateTechCountsFromRows(
-        rows, layout, out, temp_note_annotations);
-
-    note_annotations_.push_back(
-        temp_note_annotations.empty()
-            ? std::string()
-            : NoteAnnotation::ToString(temp_note_annotations));
+    TechCounts::CalculateTechCountsFromRows(rows, layout, out);
   };
 
   std::vector<NoteData> split_note_data;
@@ -630,11 +621,6 @@ void Steps::SetTechCounts(const TechCounts ts[NUM_PLAYERS]) {
   std::copy(ts, ts + NUM_PLAYERS, tech_counts_);
 }
 
-void Steps::SetNoteAnnotations(std::vector<std::string> note_annotations) {
-  DeAutogen();
-  note_annotations_ = std::move(note_annotations);
-}
-
 void Steps::SetNpsPerMeasure(std::vector<std::vector<float>> nps_per_measure) {
   DeAutogen();
   nps_per_measure_ = std::move(nps_per_measure);
@@ -828,24 +814,34 @@ const StreamBreakdown& Steps::GetStreamBreakdown(PlayerNumber pn) const {
 }
 
 std::vector<NoteAnnotation> Steps::GetNoteAnnotations(PlayerNumber pn) const {
-  // For couples/routine charts, this functions the same as GetNotesPerMeasure
-  // and GetNpsPerMeasure.
   std::vector<NoteAnnotation> out;
-  const std::vector<std::string>& encoded = Real()->note_annotations_;
-  if (encoded.empty()) {
+  const StepParity::StageLayout* layout =
+      StepParity::GetStageLayout(this->steps_type_);
+  if (layout == nullptr) {
     return out;
   }
-  const std::string& str = (pn >= 0 && static_cast<size_t>(pn) < encoded.size())
-                               ? encoded[pn]
-                               : encoded[PLAYER_1];
-  if (!str.empty()) {
-    NoteAnnotation::FromString(str, out);
-  }
-  return out;
-}
 
-const std::vector<std::string>& Steps::GetNoteAnnotationStrings() const {
-  return Real()->note_annotations_;
+  NoteData note_data;
+  this->GetNoteData(note_data);
+  const TimingData* timing = this->GetTimingData();
+
+  std::vector<NoteData> split_note_data;
+  const NoteData* target_note_data = &note_data;
+  if (NoteDataUtil::SplitCompositeOrStackedNoteData(
+          note_data, split_note_data, steps_type_)) {
+    size_t idx = (pn >= 0 && static_cast<size_t>(pn) < split_note_data.size())
+                     ? static_cast<size_t>(pn)
+                     : static_cast<size_t>(PLAYER_1);
+    target_note_data = &split_note_data[idx];
+  }
+
+  std::vector<StepParity::Row> rows =
+      StepParity::Analyze(*layout, *target_note_data, *timing);
+  TechCounts unused_tech_counts;
+  unused_tech_counts.Zero();
+  TechCounts::CalculateTechCountsFromRows(
+      rows, layout, unused_tech_counts, &out);
+  return out;
 }
 
 float Steps::GetPeakNps(PlayerNumber pn) const {
@@ -1089,7 +1085,6 @@ class LunaSteps : public Luna<Steps> {
       // add columns
       lua_pushstring(L, "footPlacement");
       lua_createtable(L, 0, 0);
-      int col_index = 1;
       for (StepParity::Foot f : StepParity::ALL_FEET) {
         if (rows[i].where_the_feet_are_[f] != StepParity::INVALID_COLUMN) {
           lua_pushnumber(L, rows[i].where_the_feet_are_[f] + 1);
@@ -1103,9 +1098,11 @@ class LunaSteps : public Luna<Steps> {
       lua_pushstring(L, "tech");
       lua_createtable(L, 0, 0);
       int tech_index = 1;
-      for (const TechCountsCategory tech_val : rows[i].tech_) {
-        Enum::Push(L, tech_val);
-        lua_rawseti(L, -2, tech_index++);
+      FOREACH_ENUM(TechCountsCategory, tech_val) {
+        if (rows[i].tech_.test(tech_val)) {
+          Enum::Push(L, tech_val);
+          lua_rawseti(L, -2, tech_index++);
+        }
       }
       lua_settable(L, -3);
 

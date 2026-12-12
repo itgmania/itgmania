@@ -1,14 +1,10 @@
 #include "TechCounts.h"
 
-#include <algorithm>
-#include <string>
 #include <vector>
 
 #include "EnumHelper.h"
-#include "GameConstantsAndTypes.h"
 #include "LuaBinding.h"
 #include "LuaManager.h"
-#include "RageUtil.h"
 #include "StepParity.h"
 
 // 0.176 ~= 1/8th at 175bpm
@@ -35,13 +31,25 @@ void TechCounts::Zero() {
 void TechCounts::CalculateTechCountsFromRows(
     const std::vector<StepParity::Row>& rows,
     const StepParity::StageLayout* layout, TechCounts& out,
-    std::vector<NoteAnnotation>& annotations_out) {
-  annotations_out.reserve(annotations_out.size() + rows.size());
+    std::vector<NoteAnnotation>* annotations_out) {
+  if (annotations_out != nullptr) {
+    annotations_out->reserve(annotations_out->size() + rows.size());
+  }
   for (unsigned long i = 0; i < rows.size(); i++) {
-    NoteAnnotation& annotation = annotations_out.emplace_back();
     const StepParity::Row& current_row = rows[i];
-    annotation.beat_ = current_row.beat_;
-    annotation.where_the_feet_are_ = current_row.where_the_feet_are_;
+    NoteAnnotation* annotation = nullptr;
+    if (annotations_out != nullptr) {
+      annotation = &annotations_out->emplace_back();
+      annotation->beat_ = current_row.beat_;
+      annotation->where_the_feet_are_ = current_row.where_the_feet_are_;
+    }
+
+    auto add_tech = [&](TechCountsCategory cat) {
+      out[cat] += 1;
+      if (annotation != nullptr) {
+        annotation->tech_.set(cat);
+      }
+    };
 
     // Check for brackets
     if (current_row.note_count_ >= 2) {
@@ -49,16 +57,14 @@ void TechCounts::CalculateTechCountsFromRows(
               StepParity::INVALID_COLUMN &&
           current_row.where_the_feet_are_[StepParity::Foot_LeftToe] !=
               StepParity::INVALID_COLUMN) {
-        out[TechCountsCategory_Brackets] += 1;
-        annotation.tech_.push_back(TechCountsCategory_Brackets);
+        add_tech(TechCountsCategory_Brackets);
       }
 
       if (current_row.where_the_feet_are_[StepParity::Foot_RightHeel] !=
               StepParity::INVALID_COLUMN &&
           current_row.where_the_feet_are_[StepParity::Foot_RightToe] !=
               StepParity::INVALID_COLUMN) {
-        out[TechCountsCategory_Brackets] += 1;
-        annotation.tech_.push_back(TechCountsCategory_Brackets);
+        add_tech(TechCountsCategory_Brackets);
       }
     }
 
@@ -92,13 +98,11 @@ void TechCounts::CalculateTechCountsFromRows(
         if (previous_row.where_the_feet_are_[foot] ==
             current_row.where_the_feet_are_[foot]) {
           if (elapsed_time < JACK_CUTOFF) {
-            out[TechCountsCategory_Jacks] += 1;
-            annotation.tech_.push_back(TechCountsCategory_Jacks);
+            add_tech(TechCountsCategory_Jacks);
           }
         } else {
           if (elapsed_time < DOUBLESTEP_CUTOFF) {
-            out[TechCountsCategory_Doublesteps] += 1;
-            annotation.tech_.push_back(TechCountsCategory_Doublesteps);
+            add_tech(TechCountsCategory_Doublesteps);
           }
         }
       }
@@ -107,27 +111,22 @@ void TechCounts::CalculateTechCountsFromRows(
     // Check for up footswitches
     for (int c : layout->up_arrows_) {
       if (isFootswitch(c, current_row, previous_row, elapsed_time)) {
-        out[TechCountsCategory_UpFootswitches] += 1;
-        out[TechCountsCategory_Footswitches] += 1;
-        annotation.tech_.push_back(TechCountsCategory_UpFootswitches);
-        annotation.tech_.push_back(TechCountsCategory_Footswitches);
+        add_tech(TechCountsCategory_UpFootswitches);
+        add_tech(TechCountsCategory_Footswitches);
       }
     }
     // Check for down footswitches
     for (int c : layout->down_arrows_) {
       if (isFootswitch(c, current_row, previous_row, elapsed_time)) {
-        out[TechCountsCategory_DownFootswitches] += 1;
-        out[TechCountsCategory_Footswitches] += 1;
-        annotation.tech_.push_back(TechCountsCategory_DownFootswitches);
-        annotation.tech_.push_back(TechCountsCategory_Footswitches);
+        add_tech(TechCountsCategory_DownFootswitches);
+        add_tech(TechCountsCategory_Footswitches);
       }
     }
 
     // Check for sideswitches
     for (int c : layout->side_arrows_) {
       if (isFootswitch(c, current_row, previous_row, elapsed_time)) {
-        out[TechCountsCategory_Sideswitches] += 1;
-        annotation.tech_.push_back(TechCountsCategory_Sideswitches);
+        add_tech(TechCountsCategory_Sideswitches);
       }
     }
 
@@ -179,20 +178,15 @@ void TechCounts::CalculateTechCountsFromRows(
             StepParity::StagePoint previous_previous_right_pos =
                 layout->columns_[previous_previous_right_heel];
             if (previous_previous_right_pos.x_ > left_pos.x_) {
-              out[TechCountsCategory_FullCrossovers] += 1;
-              annotation.tech_.push_back(TechCountsCategory_FullCrossovers);
+              add_tech(TechCountsCategory_FullCrossovers);
             } else {
-              out[TechCountsCategory_HalfCrossovers] += 1;
-              annotation.tech_.push_back(TechCountsCategory_HalfCrossovers);
+              add_tech(TechCountsCategory_HalfCrossovers);
             }
-            out[TechCountsCategory_Crossovers] += 1;
-            annotation.tech_.push_back(TechCountsCategory_Crossovers);
+            add_tech(TechCountsCategory_Crossovers);
           }
         } else {
-          out[TechCountsCategory_HalfCrossovers] += 1;
-          out[TechCountsCategory_Crossovers] += 1;
-          annotation.tech_.push_back(TechCountsCategory_HalfCrossovers);
-          annotation.tech_.push_back(TechCountsCategory_Crossovers);
+          add_tech(TechCountsCategory_HalfCrossovers);
+          add_tech(TechCountsCategory_Crossovers);
         }
       }
     }
@@ -217,20 +211,15 @@ void TechCounts::CalculateTechCountsFromRows(
             StepParity::StagePoint previous_previous_left_pos =
                 layout->columns_[previous_previous_left_heel];
             if (right_pos.x_ > previous_previous_left_pos.x_) {
-              out[TechCountsCategory_FullCrossovers] += 1;
-              annotation.tech_.push_back(TechCountsCategory_FullCrossovers);
+              add_tech(TechCountsCategory_FullCrossovers);
             } else {
-              out[TechCountsCategory_HalfCrossovers] += 1;
-              annotation.tech_.push_back(TechCountsCategory_HalfCrossovers);
+              add_tech(TechCountsCategory_HalfCrossovers);
             }
-            out[TechCountsCategory_Crossovers] += 1;
-            annotation.tech_.push_back(TechCountsCategory_Crossovers);
+            add_tech(TechCountsCategory_Crossovers);
           }
         } else {
-          out[TechCountsCategory_HalfCrossovers] += 1;
-          out[TechCountsCategory_Crossovers] += 1;
-          annotation.tech_.push_back(TechCountsCategory_HalfCrossovers);
-          annotation.tech_.push_back(TechCountsCategory_Crossovers);
+          add_tech(TechCountsCategory_HalfCrossovers);
+          add_tech(TechCountsCategory_Crossovers);
         }
       }
     }
