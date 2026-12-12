@@ -118,4 +118,19 @@ TEST(NoteDataTest, BulkRemovalsAndRangeTransforms) {
   EXPECT_TRUE(ak_only.IsTrackEmpty(3));
 }
 
+TEST(NoteDataTest, LoadFromSMNoteDataStringComposite) {
+  NoteData nd;
+  nd.SetNumTracks(4);
+  const std::string sm =
+      "1000\n0100\n0010\n0001\n,\n1000\n0000\n0000\n0000\n"
+      "&\n"
+      "0000\n0000\n0000\n0000\n,\n0001\n0010\n0100\n1000\n";
+  NoteDataUtil::LoadFromSMNoteDataString(nd, sm, /*composite=*/true);
+
+  EXPECT_EQ(nd.GetTapNote(0, 0).type_, TapNoteType_Tap);
+  EXPECT_EQ(nd.GetTapNote(0, 0).pn_, PLAYER_1);
+  EXPECT_EQ(nd.GetTapNote(3, 192).type_, TapNoteType_Tap);
+  EXPECT_EQ(nd.GetTapNote(3, 192).pn_, PLAYER_2);
+}
+
 }  // namespace

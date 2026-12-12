@@ -183,6 +183,9 @@ class NoteData {
 
   int GetNumTracks() const { return tap_notes_.size(); }
   void SetNumTracks(int new_num_tracks);
+  void ReserveAdditional(int track, size_t count) {
+    tap_notes_[track].reserve(tap_notes_[track].size() + count);
+  }
   bool IsComposite() const;
 
   /* Return the note at the given track and row.  Row may be out of
