@@ -1,127 +1,287 @@
 #include "RageSurface_Load.h"
 
-#include <set>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <optional>
 #include <string>
-#include <vector>
 
-#include "ActorUtil.h"
 #include "RageFile.h"
 #include "RageLog.h"
-#include "RageSurface_Load_BMP.h"
-#include "RageSurface_Load_GIF.h"
-#include "RageSurface_Load_JPEG.h"
-#include "RageSurface_Load_PNG.h"
+#include "RageSurface.h"
 #include "RageUtil.h"
+#include "RageUtil/Endian.h"
 #include "StdString.h"
-#include "global.h"
+#include "stb_image.h"
 
-static RageSurface* TryOpenFile(
-    std::string path, bool header_only, std::string& error, std::string format,
-    bool& keep_trying) {
-  RageSurface* ret = nullptr;
-  RageSurfaceUtils::OpenResult result;
-  if (!CompareNoCase(format, "png")) {
-    result = RageSurface_Load_PNG(path, ret, header_only, error);
-  } else if (!CompareNoCase(format, "gif")) {
-    result = RageSurface_Load_GIF(path, ret, header_only, error);
-  } else if (!CompareNoCase(format, "jpg") || !CompareNoCase(format, "jpeg")) {
-    result = RageSurface_Load_JPEG(path, ret, header_only, error);
-  } else if (!CompareNoCase(format, "bmp")) {
-    result = RageSurface_Load_BMP(path, ret, header_only, error);
-  } else {
-    error = "Unsupported format";
-    keep_trying = true;
-    return nullptr;
+namespace {
+enum class ImageFormat {
+  BMP,
+  GIF,
+  JPEG,
+  PNG,
+};
+
+const char* GetFormatName(ImageFormat format) {
+  switch (format) {
+    case ImageFormat::BMP:
+      return "BMP";
+    case ImageFormat::GIF:
+      return "GIF";
+    case ImageFormat::JPEG:
+      return "JPEG";
+    case ImageFormat::PNG:
+      return "PNG";
+  }
+  return "image";
+}
+
+const char* GetFormatExtension(ImageFormat format) {
+  switch (format) {
+    case ImageFormat::BMP:
+      return "bmp";
+    case ImageFormat::GIF:
+      return "gif";
+    case ImageFormat::JPEG:
+      return "jpg";
+    case ImageFormat::PNG:
+      return "png";
+  }
+  return "";
+}
+
+bool ExtensionMatchesFormat(const std::string& ext, ImageFormat format) {
+  switch (format) {
+    case ImageFormat::BMP:
+      return EqualsNoCase(ext, "bmp");
+    case ImageFormat::GIF:
+      return EqualsNoCase(ext, "gif");
+    case ImageFormat::JPEG:
+      return EqualsNoCase(ext, "jpg") || EqualsNoCase(ext, "jpeg");
+    case ImageFormat::PNG:
+      return EqualsNoCase(ext, "png");
+  }
+  return false;
+}
+
+std::optional<ImageFormat> DetectFormat(
+    const unsigned char* header, int bytes_read) {
+  static const unsigned char kPngSignature[8] = {0x89, 'P',  'N',  'G',
+                                                 0x0D, 0x0A, 0x1A, 0x0A};
+  if (bytes_read >= 8 && !std::memcmp(header, kPngSignature, 8)) {
+    return ImageFormat::PNG;
+  }
+  if (bytes_read >= 3 && header[0] == 0xFF && header[1] == 0xD8 &&
+      header[2] == 0xFF) {
+    return ImageFormat::JPEG;
+  }
+  if (bytes_read >= 6 && (!std::memcmp(header, "GIF87a", 6) ||
+                          !std::memcmp(header, "GIF89a", 6))) {
+    return ImageFormat::GIF;
+  }
+  if (bytes_read >= 2 && header[0] == 'B' && header[1] == 'M') {
+    return ImageFormat::BMP;
+  }
+  return std::nullopt;
+}
+
+struct StbIoState {
+  RageFile* file_;
+  bool io_failed_;
+};
+
+int StbRead(void* user, char* data, int size) {
+  StbIoState* state = static_cast<StbIoState*>(user);
+  const int got = state->file_->Read(data, static_cast<size_t>(size));
+  if (got == -1) {
+    state->io_failed_ = true;
+    return 0;
+  }
+  return got;
+}
+
+void StbSkip(void* user, int size) {
+  StbIoState* state = static_cast<StbIoState*>(user);
+  if (size == 0) {
+    return;
   }
 
-  if (result == RageSurfaceUtils::OPEN_OK) {
-    ASSERT(ret != nullptr);
-    return ret;
+  const int pos = state->file_->Tell();
+  if (pos == -1) {
+    state->io_failed_ = true;
+    return;
   }
 
-  LOG->Trace("Format %s failed: %s", format.c_str(), error.c_str());
+  const int target = pos + size;
+  const int ret = state->file_->Seek(target);
+  if (ret != target) {
+    state->io_failed_ = true;
+  }
+}
 
-  /*
-   * The file failed to open, or failed to read.  This indicates a problem that
-   * will affect all readers, so don't waste time trying more readers.
-   * (OPEN_IO_ERROR)
-   *
-   * Errors fall in two categories:
-   * OPEN_UNKNOWN_FILE_FORMAT: Data was successfully read from the file, but
-   * it's the wrong file format.  The error message always looks like "unknown
-   * file format" or "Not Vorbis data"; ignore it so we always give a consistent
-   * error message, and continue trying other file formats.
-   *
-   * OPEN_FATAL_ERROR: Either the file was opened successfully and appears to be
-   * the correct format, but a fatal format-specific error was encountered that
-   * will probably not be fixed by using a different reader (for example, an Ogg
-   * file that doesn't actually contain any audio streams); or the file failed
-   * to open or read ("I/O error", "permission denied"), in which case all other
-   * readers will probably fail, too.  The returned error is used, and no other
-   * formats will be tried.
-   */
-  keep_trying = (result != RageSurfaceUtils::OPEN_FATAL_ERROR);
-  switch (result) {
-    case RageSurfaceUtils::OPEN_UNKNOWN_FILE_FORMAT:
-      keep_trying = true;
-      error = "Unknown file format";
+int StbEof(void* user) {
+  StbIoState* state = static_cast<StbIoState*>(user);
+  return state->io_failed_ || state->file_->AtEOF();
+}
+
+const stbi_io_callbacks kStbCallbacks = {StbRead, StbSkip, StbEof};
+
+RageSurface* CreateHeaderOnlySurface(int width, int height) {
+  return CreateSurfaceFrom(width, height, 32, 0, 0, 0, 0, nullptr, width * 4);
+}
+
+void InitializeGrayscalePalette(RageSurface* img) {
+  for (int i = 0; i < 256; ++i) {
+    RageSurfaceColor color;
+    color.r_ = static_cast<uint8_t>(i);
+    color.g_ = static_cast<uint8_t>(i);
+    color.b_ = static_cast<uint8_t>(i);
+    color.a_ = 0xFF;
+    img->fmt_.palette_->colors_[i] = color;
+  }
+}
+
+RageSurface* CreateSurfaceFromStbPixels(
+    const stbi_uc* pixels, int width, int height, int channels) {
+  RageSurface* img = nullptr;
+
+  switch (channels) {
+    case 1:
+      img = CreateSurface(width, height, 8, 0, 0, 0, 0);
+      InitializeGrayscalePalette(img);
       break;
-
-    case RageSurfaceUtils::OPEN_FATAL_ERROR:
-      /* The file matched, but failed to load.  We know it's this type of data;
-       * don't bother trying the other file types. */
-      keep_trying = false;
+    case 2:
+      img = CreateSurface(
+          width, height, 32, Swap32BE(0xFF000000), Swap32BE(0x00FF0000),
+          Swap32BE(0x0000FF00), Swap32BE(0x000000FF));
+      break;
+    case 3:
+      img = CreateSurface(
+          width, height, 24, Swap24BE(0xFF0000), Swap24BE(0x00FF00),
+          Swap24BE(0x0000FF), 0);
+      break;
+    case 4:
+      img = CreateSurface(
+          width, height, 32, Swap32BE(0xFF000000), Swap32BE(0x00FF0000),
+          Swap32BE(0x0000FF00), Swap32BE(0x000000FF));
       break;
     default:
-      break;
+      return nullptr;
   }
 
-  return nullptr;
+  if (channels == 2) {
+    for (int y = 0; y < height; ++y) {
+      const stbi_uc* src = pixels + static_cast<size_t>(y) * width * 2;
+      uint8_t* dst = img->pixels_ + static_cast<size_t>(y) * img->pitch_;
+      for (int x = 0; x < width; ++x) {
+        const uint8_t gray = src[x * 2 + 0];
+        dst[x * 4 + 0] = gray;
+        dst[x * 4 + 1] = gray;
+        dst[x * 4 + 2] = gray;
+        dst[x * 4 + 3] = src[x * 2 + 1];
+      }
+    }
+    return img;
+  }
+
+  const size_t row_bytes = static_cast<size_t>(width) * channels;
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(
+        img->pixels_ + static_cast<size_t>(y) * img->pitch_,
+        pixels + static_cast<size_t>(y) * row_bytes, row_bytes);
+  }
+
+  return img;
 }
+
+std::string GetLoadError(
+    const StbIoState& state, RageFile& file, ImageFormat format) {
+  if (state.io_failed_) {
+    const std::string file_error = file.GetError();
+    if (!file_error.empty()) {
+      return file_error;
+    }
+  }
+
+  const char* reason = stbi_failure_reason();
+  if (reason != nullptr && reason[0] != 0) {
+    return ssprintf("Error loading %s: %s", GetFormatName(format), reason);
+  }
+
+  return ssprintf("Error loading %s", GetFormatName(format));
+}
+}  // namespace
 
 RageSurface* RageSurfaceUtils::LoadFile(
     const std::string& path, std::string& error, bool header_only) {
-  {
-    RageFile test_open;
-    if (!test_open.Open(path)) {
-      error = test_open.GetError();
+  RageFile file;
+  if (!file.Open(path)) {
+    error = file.GetError();
+    return nullptr;
+  }
+
+  unsigned char header[8] = {};
+  const int got = file.Read(header, sizeof(header));
+  if (got == -1) {
+    error = file.GetError();
+    return nullptr;
+  }
+
+  const std::optional<ImageFormat> format = DetectFormat(header, got);
+  if (!format.has_value()) {
+    error = "Unknown file format";
+    return nullptr;
+  }
+
+  file.ClearError();
+  const int seek_ret = file.Seek(0);
+  if (seek_ret == -1) {
+    error = file.GetError();
+    return nullptr;
+  }
+  if (seek_ret != 0) {
+    error = "Unexpected seek failure";
+    return nullptr;
+  }
+
+  StbIoState state{&file, false};
+  int width = 0;
+  int height = 0;
+  int channels = 0;
+
+  RageSurface* ret = nullptr;
+  if (header_only) {
+    if (!stbi_info_from_callbacks(
+            &kStbCallbacks, &state, &width, &height, &channels)) {
+      error = GetLoadError(state, file, *format);
+      return nullptr;
+    }
+    ret = CreateHeaderOnlySurface(width, height);
+  } else {
+    stbi_uc* pixels = stbi_load_from_callbacks(
+        &kStbCallbacks, &state, &width, &height, &channels, 0);
+    if (pixels == nullptr) {
+      error = GetLoadError(state, file, *format);
+      return nullptr;
+    }
+
+    ret = CreateSurfaceFromStbPixels(pixels, width, height, channels);
+    stbi_image_free(pixels);
+
+    if (ret == nullptr) {
+      error = ssprintf(
+          "Unsupported %s channel count %i", GetFormatName(*format), channels);
       return nullptr;
     }
   }
 
-  std::set<std::string> file_types;
-  const std::vector<std::string>& exts =
-      ActorUtil::GetTypeExtensionList(FT_Bitmap);
-  for (std::vector<std::string>::const_iterator curr = exts.begin();
-       curr != exts.end(); ++curr) {
-    file_types.insert(*curr);
+  const std::string ext = GetExtension(path);
+  if (!ExtensionMatchesFormat(ext, *format)) {
+    LOG->UserLog(
+        "Graphic file", path, "is really %s", GetFormatExtension(*format));
   }
 
-  std::string format = GetExtension(path);
-  MakeLower(format);
-
-  bool keep_trying = true;
-
-  /* If the extension matches a format, try that first. */
-  if (file_types.find(format) != file_types.end()) {
-    RageSurface* ret =
-        TryOpenFile(path, header_only, error, format, keep_trying);
-    if (ret) {
-      return ret;
-    }
-    file_types.erase(format);
-  }
-
-  for (std::set<std::string>::iterator it = file_types.begin();
-       keep_trying && it != file_types.end(); ++it) {
-    RageSurface* ret = TryOpenFile(path, header_only, error, *it, keep_trying);
-    if (ret) {
-      LOG->UserLog("Graphic file", path, "is really %s", it->c_str());
-      return ret;
-    }
-  }
-
-  return nullptr;
+  return ret;
 }
 
 /*
