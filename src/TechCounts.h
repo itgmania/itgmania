@@ -1,7 +1,6 @@
 #ifndef TECH_COUNTS_H
 #define TECH_COUNTS_H
 
-#include <string>
 #include <vector>
 
 #include "EnumHelper.h"
@@ -47,7 +46,7 @@ struct TechCounts {
   static void CalculateTechCountsFromRows(
       const std::vector<StepParity::Row>& rows,
       const StepParity::StageLayout* layout, TechCounts& out,
-      std::vector<NoteAnnotation>& annotations_out);
+      std::vector<NoteAnnotation>* annotations_out = nullptr);
 
  private:
   static bool isFootswitch(

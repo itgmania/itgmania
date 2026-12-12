@@ -509,13 +509,6 @@ void WriteSteps(Writer& w, const Steps& steps) {
     w.I32(breakdown.total_break_measures_);
   }
 
-  const std::vector<std::string>& annotations =
-      steps.GetNoteAnnotationStrings();
-  w.U32(static_cast<uint32_t>(annotations.size()));
-  for (const std::string& a : annotations) {
-    w.Str(a);
-  }
-
   w.Str(steps.GetGrooveStatsHash());
   w.I32(steps.GetGrooveStatsHashVersion());
   w.U8(static_cast<uint8_t>(steps.GetDisplayBPM()));
@@ -602,14 +595,6 @@ void ReadSteps(Reader& r, Song& song) {
     breakdown.total_break_measures_ = r.I32();
   }
   steps->SetStreamBreakdown(std::move(breakdowns));
-
-  const uint32_t annotation_count = r.Count();
-  std::vector<std::string> annotations;
-  annotations.reserve(annotation_count);
-  for (uint32_t i = 0; i < annotation_count && r.Ok(); ++i) {
-    annotations.push_back(r.Str());
-  }
-  steps->SetNoteAnnotations(std::move(annotations));
 
   steps->SetGrooveStatsHash(r.Str());
   steps->SetGrooveStatsHashVersion(r.I32());

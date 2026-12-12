@@ -2,9 +2,8 @@
 #define NOTE_ANNOTATION_H
 
 #include <array>
+#include <bitset>
 #include <cstdint>
-#include <string>
-#include <vector>
 
 #include "StepParity.h"
 #include "TechCountsCategory.h"
@@ -15,11 +14,7 @@ struct NoteAnnotation {
       StepParity::INVALID_COLUMN, StepParity::INVALID_COLUMN,
       StepParity::INVALID_COLUMN, StepParity::INVALID_COLUMN,
       StepParity::INVALID_COLUMN};
-  std::vector<TechCountsCategory> tech_;
-
-  static void FromString(
-      const std::string& input, std::vector<NoteAnnotation>& out);
-  static std::string ToString(const std::vector<NoteAnnotation>& annotations);
+  std::bitset<NUM_TechCountsCategory> tech_;
 };
 
 #endif
