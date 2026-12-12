@@ -612,6 +612,7 @@ endif()
 
 add_executable(itgmania_unit_tests
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_main.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_inifile.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_msd.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_note_data.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ragefile.cpp"

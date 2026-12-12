@@ -146,8 +146,6 @@ class XNode {
   }
   XNode* AppendChild(XNode* node);
   bool RemoveChild(XNode* node, bool b_delete = true);
-  void RemoveChildFromByName(XNode* node);
-  void RenameChildInByName(XNode* node);
 
   XNodeValue* AppendAttrFrom(
       const std::string& name, XNodeValue* value, bool overwrite = true);
@@ -166,6 +164,7 @@ class XNode {
   void Clear();
 
  private:
+  void RemoveChildFromByName(XNode* node);
   void Free();
   XNode& operator=(const XNode& cpy);  // don't use
 };

@@ -143,11 +143,6 @@ void XNode::RemoveChildFromByName(XNode* node) {
   }
 }
 
-void XNode::RenameChildInByName(XNode* node) {
-  RemoveChildFromByName(node);
-  children_by_name_.insert(std::make_pair(node->name_, node));
-}
-
 /* If bOverwrite is true and a node already exists with that name, the old value
  * will be deleted. If bOverwrite is false and a node already exists with that
  * name, the new value will be deleted. */

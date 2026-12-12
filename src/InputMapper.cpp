@@ -22,7 +22,6 @@
 #include "RageUtil/Regex.h"
 #include "SpecialFiles.h"
 #include "StdString.h"
-#include "XmlFile.h"
 #include "arch/Dialog/Dialog.h"
 #include "global.h"
 
@@ -1212,14 +1211,10 @@ void InputMappings::ReadMappings(
     }
   }
 
-  const XNode* key = ini.GetChild(input_scheme->name_);
+  const IniFile::Section* key = ini.GetSection(input_scheme->name_);
 
   if (key) {
-    FOREACH_CONST_Attr(key, i) {
-      const std::string& name = i->first;
-      std::string value;
-      i->second->GetValue(value);
-
+    for (const auto& [name, value] : *key) {
       GameInput game_i;
       game_i.FromString(input_scheme, name);
       if (!game_i.IsValid()) {
@@ -1247,14 +1242,9 @@ void InputMappings::WriteMappings(
   IniFile ini;
   ini.ReadFile(file_path);
 
-  // erase the key so that we overwrite everything for this game
-  ini.DeleteKey(input_scheme->name_);
-
-  XNode* key = ini.GetChild(input_scheme->name_);
-  if (key != nullptr) {
-    ini.RemoveChild(key);
-  }
-  key = ini.AppendChild(input_scheme->name_);
+  // erase the section so that we overwrite everything for this game
+  IniFile::Section& key = ini.GetOrCreateSection(input_scheme->name_);
+  key.clear();
 
   // iterate over our input map and write all mappings to the ini file
   FOREACH_ENUM(GameController, i) {
@@ -1274,7 +1264,7 @@ void InputMappings::WriteMappings(
 
       std::string value_string = join(DEVICE_INPUT_SEPARATOR, values);
 
-      key->AppendAttr(name_string, value_string);
+      key.SetValue(name_string, value_string);
     }
   }
 
