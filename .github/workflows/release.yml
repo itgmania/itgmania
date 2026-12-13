@@ -27,9 +27,9 @@ jobs:
           - os: ubuntu-24.04
             name: Ubuntu (x86_64)
           - os: ubuntu-24.04-arm
-            name: Ubuntu (ARM)
+            name: Ubuntu (arm64)
           - os: macos-latest
-            name: macOS (M1)
+            name: macOS (arm64)
           - os: macos-15-intel
             name: macOS (Intel)
           - os: windows-2022
