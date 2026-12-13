@@ -104,15 +104,48 @@ if(WIN32)
                NO_DEFAULT_PATH)
   get_filename_component(LIB_AVUTIL ${LIB_AVUTIL} NAME)
 
-  set(SM_FFMPEG_WIN32_DLLS
-    "avcodec-62.dll"
-    "avformat-62.dll"
-    "avutil-60.dll"
-    "swscale-9.dll"
-  )
+  # Derive the FFmpeg DLL names from the prebuilt headers.
+  set(SM_FFMPEG_W32_DIR "${SM_EXTERN_DIR}/ffmpeg-w32")
+
+  function(sm_ffmpeg_dll_name lib out_var)
+    string(TOUPPER "${lib}" _up)
+    set(_line "")
+    # Most libs define the major in version_major.h; libavutil keeps it in version.h.
+    foreach(_name version_major.h version.h)
+      set(_hdr "${SM_FFMPEG_W32_DIR}/include/lib${lib}/${_name}")
+      if(EXISTS "${_hdr}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hdr}")
+        file(STRINGS "${_hdr}" _line
+             REGEX "^#define[ \t]+LIB${_up}_VERSION_MAJOR[ \t]+[0-9]+")
+        if(_line)
+          break()
+        endif()
+      endif()
+    endforeach()
+    if(NOT _line)
+      message(FATAL_ERROR
+        "Checked version_major.h and version.h but couldn't find an ffmpeg verision.")
+    endif()
+    string(REGEX REPLACE "^#define[ \t]+[A-Z_]+[ \t]+([0-9]+).*$" "\\1"
+           _major "${_line}")
+    set(${out_var} "${lib}-${_major}.dll" PARENT_SCOPE)
+  endfunction()
+
+  set(SM_FFMPEG_WIN32_DLLS "")
+  foreach(_lib avcodec avformat avutil swscale)
+    sm_ffmpeg_dll_name(${_lib} _dll)
+    list(APPEND SM_FFMPEG_WIN32_DLLS "${_dll}")
+  endforeach()
+
   list(TRANSFORM SM_FFMPEG_WIN32_DLLS PREPEND
-       "${SM_EXTERN_DIR}/ffmpeg-w32/${SM_WIN32_ARCH}/"
+       "${SM_FFMPEG_W32_DIR}/${SM_WIN32_ARCH}/"
        OUTPUT_VARIABLE SM_FFMPEG_WIN32_DLL_FILES)
+
+  foreach(_f ${SM_FFMPEG_WIN32_DLL_FILES})
+    if(NOT EXISTS "${_f}")
+      message(FATAL_ERROR "Windows FFmpeg DLL not found: ${_f}")
+    endif()
+  endforeach()
 elseif(MACOSX)
   include("${SM_CMAKE_DIR}/SetupFfmpeg.cmake")
 
