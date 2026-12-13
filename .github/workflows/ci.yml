@@ -24,13 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-2022]
         include:
           - os: ubuntu-24.04
             name: Ubuntu (x86_64)
           - os: ubuntu-24.04-arm
             name: Ubuntu (ARM)
-          - os: macos-15
+          - os: macos-latest
             name: macOS (M1)
           - os: windows-2022
             name: Windows

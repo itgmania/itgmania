@@ -2,7 +2,7 @@ name: "Setup Build Environment"
 description: "Installs dependencies required to build ITGmania based on the runner's operating system."
 inputs:
   os:
-    description: "The OS name from the matrix (e.g., ubuntu-24.04, macos-15, windows-2022)"
+    description: "The OS name from the matrix (e.g., ubuntu-24.04, macos-latest, windows-2022)"
     required: true
   ccache:
     description: "Whether to install ccache"
@@ -55,7 +55,7 @@ runs:
       shell: bash
 
     - name: Set CMake environment variables (macOS M1)
-      if: inputs.os == 'macos-15'
+      if: inputs.os == 'macos-latest'
       run: |
         echo "CMAKE_FLAGS=-DCMAKE_OSX_ARCHITECTURES=arm64" >> $GITHUB_ENV
         echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> $GITHUB_ENV
