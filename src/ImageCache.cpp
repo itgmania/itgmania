@@ -29,7 +29,6 @@
 #include "SongCacheIndex.h"
 #include "SpecialFiles.h"
 #include "Sprite.h"
-#include "XmlFile.h"
 #include "global.h"
 
 static Preference<bool> g_bPalettedImageCache("PalettedImageCache", false);
@@ -59,12 +58,11 @@ static bool IsMovie(const std::string& path) {
 /* Bump this to invalidate the on-disk image cache. */
 static const int IMAGE_CACHE_VERSION = 1;
 
-/* Call CacheImage to cache a image by path.  If the image is already
- * cached, it'll be recreated.  This is efficient if the image hasn't changed,
- * but we still only do this in TidyUpData for songs.
+/* Call CacheImage to cache an image by path, recreating it if the source file
+ * has changed (based on its full hash).
  *
  * Call LoadImage to load a cached image into main memory.  This will call
- * CacheImage only if needed.  This will not do a date/size check; call
+ * CacheImageInternal only if needed, without doing a date/size check; call
  * CacheImage directly if you need that.
  *
  * Call LoadCachedImage to load a image into a texture and retrieve an ID
@@ -81,7 +79,6 @@ static const int IMAGE_CACHE_VERSION = 1;
 ImageCache* IMAGECACHE;  // global and accessible from anywhere in our program
 
 static std::map<std::string, RageSurface*> g_ImagePathToImage;
-static int g_iDemandRefcount = 0;
 
 /* Synchronizes access to g_ImagePathToImage and ImageCache::ImageData. */
 static RageMutex g_ImageCacheMutex("ImageCache");
@@ -91,52 +88,7 @@ std::string ImageCache::GetImageCachePath(
   return SongCacheIndex::GetCacheFilePath(image_dir, image_path);
 }
 
-/* If in on-demand mode, load all cached images.  This must be fast, so
- * cache files will not be created if they don't exist; that should be done
- * by CacheImage or LoadImage on startup. */
-void ImageCache::Demand(std::string image_dir) {
-  ++g_iDemandRefcount;
-  if (g_iDemandRefcount > 1) {
-    return;
-  }
-
-  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_LOAD_ON_DEMAND) {
-    return;
-  }
-
-  LockMut(g_ImageCacheMutex);
-  FOREACH_CONST_Child(&image_data_, p) {
-    std::string image_path = p->GetName();
-
-    if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
-      continue; /* already loaded */
-    }
-
-    const std::string cache_path = GetImageCachePath(image_dir, image_path);
-    RageSurface* image = RageSurfaceUtils::LoadSurface(cache_path);
-    if (image == nullptr) {
-      continue; /* doesn't exist */
-    }
-
-    g_ImagePathToImage[image_path] = image;
-  }
-}
-
-/* Release images loaded on demand. */
-void ImageCache::Undemand(std::string image_dir) {
-  --g_iDemandRefcount;
-  if (g_iDemandRefcount != 0) {
-    return;
-  }
-
-  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_LOAD_ON_DEMAND) {
-    return;
-  }
-
-  UnloadAllImages();
-}
-
-/* If in a low-res image mode, load a low-res image into memory, creating
+/* If in low-res preload mode, load a low-res image into memory, creating
  * the cache file if necessary.  Unlike CacheImage(), the original file will
  * not be examined unless the cached image doesn't exist, so the image will
  * not be updated if the original file changes, for efficiency. */
@@ -147,56 +99,42 @@ void ImageCache::LoadImage(std::string image_dir, std::string image_path) {
   if (IsMovie(image_path)) {
     return;
   }
-  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_PRELOAD &&
-      PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_LOAD_ON_DEMAND) {
+  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_PRELOAD) {
     return;
+  }
+
+  {
+    LockMut(g_ImageCacheMutex);
+    if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
+      return; /* already loaded */
+    }
   }
 
   /* Load it. */
   const std::string cache_path = GetImageCachePath(image_dir, image_path);
+  CHECKPOINT_M(ssprintf("ImageCache::LoadImage: %s", cache_path.c_str()));
+  RageSurface* image = RageSurfaceUtils::LoadSurface(cache_path);
+  if (image == nullptr) {
+    /* The file doesn't exist.  It's possible that the image cache file is
+     * missing, so try to create it.  Don't do this first, for efficiency.
+     * Skip the up-to-date check; it failed to load, so it can't be up to date.
+     */
+    CacheImageInternal(image_dir, image_path);
+    return;
+  }
 
-  for (int tries = 0; tries < 2; ++tries) {
-    {
-      LockMut(g_ImageCacheMutex);
-      if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
-        return; /* already loaded */
-      }
-    }
-
-    CHECKPOINT_M(ssprintf("ImageCache::LoadImage: %s", cache_path.c_str()));
-    RageSurface* image = RageSurfaceUtils::LoadSurface(cache_path);
-    if (image == nullptr) {
-      if (tries == 0) {
-        /* The file doesn't exist.  It's possible that the image cache file is
-         * missing, so try to create it.  Don't do this first, for efficiency.
-         */
-        // LOG->Trace( "Cached image load of '%s' ('%s') failed, trying to cache
-        // ...", sImagePath.c_str(), sCachePath.c_str() );
-
-        /* Skip the up-to-date check; it failed to load, so it can't be up
-         * to date. */
-        CacheImageInternal(image_dir, image_path);
-        continue;
-      } else {
-        // LOG->Trace( "Cached image load of '%s' ('%s') failed",
-        // sImagePath.c_str(), sCachePath.c_str() );
-        return;
-      }
-    }
-
-    {
-      LockMut(g_ImageCacheMutex);
-      if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
-        /* already loaded */
-        delete image;
-      } else {
-        g_ImagePathToImage[image_path] = image;
-      }
-    }
+  LockMut(g_ImageCacheMutex);
+  if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
+    /* already loaded */
+    delete image;
+  } else {
+    g_ImagePathToImage[image_path] = image;
   }
 }
 
-void ImageCache::UnloadAllImages() {
+ImageCache::ImageCache() : delay_save_cache_(false) { ReadFromDisk(); }
+
+ImageCache::~ImageCache() {
   LockMut(g_ImageCacheMutex);
   for (auto& it : g_ImagePathToImage) {
     delete it.second;
@@ -204,10 +142,6 @@ void ImageCache::UnloadAllImages() {
 
   g_ImagePathToImage.clear();
 }
-
-ImageCache::ImageCache() : delay_save_cache_(false) { ReadFromDisk(); }
-
-ImageCache::~ImageCache() { UnloadAllImages(); }
 
 /* Remove all (non-directory) files in dir, which must end in '/'. */
 static void EmptyDir(std::string dir) {
@@ -354,7 +288,7 @@ RageTextureID ImageCache::LoadCachedImage(
   /* It's not in a texture.  Do we have it loaded? */
   if (g_ImagePathToImage.find(image_path) == g_ImagePathToImage.end()) {
     /* Oops, the image is missing.  Warn and continue. */
-    if (PREFSMAN->image_cache_ != IMGCACHE_OFF) {
+    if (PREFSMAN->image_cache_ == IMGCACHE_LOW_RES_PRELOAD) {
       LOG->Warn("Image cache for '%s' wasn't loaded", image_path.c_str());
     }
     return id;
@@ -392,11 +326,10 @@ RageTextureID ImageCache::LoadCachedImage(
   return id;
 }
 
-/* Create or update the image cache file as necessary.  If in preload mode,
- * load the cache file, too.  (This is done at startup.) */
+/* Create or update the image cache file as necessary and load it into memory.
+ * (This is done at startup.) */
 void ImageCache::CacheImage(std::string image_dir, std::string image_path) {
-  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_PRELOAD &&
-      PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_LOAD_ON_DEMAND) {
+  if (PREFSMAN->image_cache_ != IMGCACHE_LOW_RES_PRELOAD) {
     return;
   }
 
@@ -428,17 +361,14 @@ void ImageCache::CacheImage(std::string image_dir, std::string image_path) {
     }
 
     if (cache_up_to_date) {
-      /* It's identical.  Just load it, if in preload. */
-      if (PREFSMAN->image_cache_ == IMGCACHE_LOW_RES_PRELOAD) {
-        LoadImage(image_dir, image_path);
-      }
-
+      /* It's identical.  Just load it. */
+      LoadImage(image_dir, image_path);
       return;
     }
   }
 
-  /* The cache file doesn't exist, or is out of date.  Cache it.  This
-   * will also load the cache into memory if in PRELOAD. */
+  /* The cache file doesn't exist, or is out of date.  Cache it and keep it
+   * loaded in memory. */
   CacheImageInternal(image_dir, image_path);
 }
 
@@ -504,18 +434,14 @@ void ImageCache::CacheImageInternal(
   {
     LockMut(g_ImageCacheMutex);
 
-    /* If an old image is loaded, free it. */
-    if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
-      RageSurface* oldimg = g_ImagePathToImage[image_path];
-      delete oldimg;
-      g_ImagePathToImage.erase(image_path);
-    }
-
-    if (PREFSMAN->image_cache_ == IMGCACHE_LOW_RES_PRELOAD) {
-      /* Keep it; we're just going to load it anyway. */
-      g_ImagePathToImage[image_path] = image;
+    /* If an old image is loaded, replace it in place (preserving RageSurface*&
+     * references held by any live ImageTexture). */
+    auto it = g_ImagePathToImage.find(image_path);
+    if (it != g_ImagePathToImage.end()) {
+      delete it->second;
+      it->second = image;
     } else {
-      delete image;
+      g_ImagePathToImage[image_path] = image;
     }
 
     /* Remember the original size. */

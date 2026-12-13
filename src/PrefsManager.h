@@ -56,8 +56,7 @@ enum ShowDancingCharacters {
 };
 enum ImageCacheMode {
   IMGCACHE_OFF,
-  IMGCACHE_LOW_RES_PRELOAD,         // preload low-res on start
-  IMGCACHE_LOW_RES_LOAD_ON_DEMAND,  // preload low-res on screen load
+  IMGCACHE_LOW_RES_PRELOAD,  // preload low-res on start
   IMGCACHE_FULL,
   NUM_ImageCacheMode,
   ImageCacheMode_Invalid
