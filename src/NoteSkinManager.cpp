@@ -349,6 +349,11 @@ bool NoteSkinManager::IsNoteSkinVariant(const std::string& note_skin) {
 }
 
 bool NoteSkinManager::DoesNoteSkinExist(const std::string& skin_name) {
+  if (cur_game_ != nullptr && GAMESTATE->cur_game_ == cur_game_) {
+    std::string lower = skin_name;
+    MakeLower(lower);
+    return g_mapNameToData.find(lower) != g_mapNameToData.end();
+  }
   std::vector<std::string> skin_names;
   GetAllNoteSkinNamesForGame(GAMESTATE->cur_game_, skin_names);
   return NoteSkinNameInList(skin_name, skin_names);
