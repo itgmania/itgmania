@@ -4,6 +4,10 @@ inputs:
   os:
     description: "The OS name from the matrix (e.g., ubuntu-24.04, macos-15, windows-2022)"
     required: true
+  arch:
+    description: "Target architecture for macOS builds (arm64 or x86_64)"
+    required: false
+    default: ""
   ccache:
     description: "Whether to install ccache"
     required: false
@@ -36,10 +40,10 @@ runs:
       uses: actions/cache@v5.1.0
       with:
         path: .ccache
-        key: ${{ inputs.os }}-ccache-${{ github.ref_name }}-${{ github.sha }}
+        key: ${{ inputs.os }}-${{ inputs.arch }}-ccache-${{ github.ref_name }}-${{ github.sha }}
         restore-keys: |
-          ${{ inputs.os }}-ccache-${{ github.ref_name }}-
-          ${{ inputs.os }}-ccache-
+          ${{ inputs.os }}-${{ inputs.arch }}-ccache-${{ github.ref_name }}-
+          ${{ inputs.os }}-${{ inputs.arch }}-ccache-
 
     - name: Add msbuild to PATH
       if: runner.os == 'Windows'
@@ -54,20 +58,16 @@ runs:
         echo "ARTIFACT_PATH=build/ITGmania-*.tar.gz" >> $GITHUB_ENV
       shell: bash
 
-    - name: Set CMake environment variables (macOS M1)
-      if: inputs.os == 'macos-15'
+    - name: Set CMake environment variables (macOS)
+      if: runner.os == 'macOS'
       run: |
-        echo "CMAKE_FLAGS=-DCMAKE_OSX_ARCHITECTURES=arm64" >> $GITHUB_ENV
-        echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> $GITHUB_ENV
-        echo "ARTIFACT_PATH=build/ITGmania-*.dmg" >> $GITHUB_ENV
-      shell: bash
-
-    - name: Set CMake environment variables (macOS Intel)
-      if: inputs.os == 'macos-15-intel'
-      run: |
-        echo "CMAKE_FLAGS=-DCMAKE_OSX_ARCHITECTURES=x86_64" >> $GITHUB_ENV
-        echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> $GITHUB_ENV
-        echo "ARTIFACT_PATH=build/ITGmania-*.dmg" >> $GITHUB_ENV
+        ARCH="${{ inputs.arch }}"
+        if [ -z "$ARCH" ]; then
+          ARCH="arm64"
+        fi
+        echo "CMAKE_FLAGS=-DCMAKE_OSX_ARCHITECTURES=${ARCH}" >> "$GITHUB_ENV"
+        echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> "$GITHUB_ENV"
+        echo "ARTIFACT_PATH=build/ITGmania-*.dmg" >> "$GITHUB_ENV"
       shell: bash
 
     - name: Set CMake environment variables (Windows)
