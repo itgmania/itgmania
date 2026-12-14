@@ -10,6 +10,7 @@
 #include "RageDisplay.h"  // VideoModeParams
 
 struct DBusConnection;
+struct DBusScreensaverService;
 
 class LowLevelWindow_X11 : public LowLevelWindow {
  public:
@@ -43,6 +44,7 @@ class LowLevelWindow_X11 : public LowLevelWindow {
 
   DBusConnection* dbus_ = nullptr;
   uint32_t screensaver_cookie_ = 0;
+  const DBusScreensaverService* screensaver_service_ = nullptr;
 };
 
 #ifdef ARCH_LOW_LEVEL_WINDOW

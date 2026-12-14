@@ -121,24 +121,72 @@ LowLevelWindow_X11::~LowLevelWindow_X11() {
   CloseXConnection();
 }
 
+struct DBusScreensaverService {
+  enum class Api {
+    // Inhibit(s application, s reason) -> u cookie, UnInhibit(u cookie)
+    kFreedesktop,
+    // Inhibit(s app_id, u toplevel_xid, s reason, u flags) -> u cookie,
+    // Uninhibit(u cookie)
+    kGnomeSession,
+  };
+
+  const char* bus_name;
+  const char* path;
+  const char* interface;
+  Api api;
+};
+
 namespace {
 
-constexpr const char* kScreenSaverBusName = "org.freedesktop.ScreenSaver";
-constexpr const char* kScreenSaverPath = "/org/freedesktop/ScreenSaver";
-constexpr const char* kScreenSaverInterface = "org.freedesktop.ScreenSaver";
+constexpr DBusScreensaverService kScreensaverServices[] = {
+    {"org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+     "org.freedesktop.ScreenSaver", DBusScreensaverService::Api::kFreedesktop},
+    {"org.freedesktop.ScreenSaver", "/ScreenSaver",
+     "org.freedesktop.ScreenSaver", DBusScreensaverService::Api::kFreedesktop},
+    {"org.gnome.SessionManager", "/org/gnome/SessionManager",
+     "org.gnome.SessionManager", DBusScreensaverService::Api::kGnomeSession},
+    {"org.mate.ScreenSaver", "/org/mate/ScreenSaver", "org.mate.ScreenSaver",
+     DBusScreensaverService::Api::kFreedesktop},
+    // On Xfce4, xfce4-power-manager owns org.freedesktop.PowerManagement and
+    // cascades inhibition to xfce4-screensaver, X11 blanking, DPMS, and sleep.
+    {"org.freedesktop.PowerManagement",
+     "/org/freedesktop/PowerManagement/Inhibit",
+     "org.freedesktop.PowerManagement.Inhibit",
+     DBusScreensaverService::Api::kFreedesktop},
+    {"org.xfce.ScreenSaver", "/org/xfce/ScreenSaver", "org.xfce.ScreenSaver",
+     DBusScreensaverService::Api::kFreedesktop},
+};
 
-bool TryInhibitScreensaver(DBusConnection* connection, uint32_t& cookie_out) {
+bool TryInhibitScreensaver(
+    DBusConnection* connection, const DBusScreensaverService& service,
+    uint32_t& cookie_out) {
   DBusMessage* message = dbus_message_new_method_call(
-      kScreenSaverBusName, kScreenSaverPath, kScreenSaverInterface, "Inhibit");
+      service.bus_name, service.path, service.interface, "Inhibit");
   if (message == nullptr) {
     return false;
   }
+  dbus_message_set_auto_start(message, FALSE);
 
   const char* application = "ITGmania";
   const char* reason = "Playing";
-  dbus_message_append_args(
-      message, DBUS_TYPE_STRING, &application, DBUS_TYPE_STRING, &reason,
-      DBUS_TYPE_INVALID);
+  dbus_bool_t appended = FALSE;
+  if (service.api == DBusScreensaverService::Api::kGnomeSession) {
+    dbus_uint32_t toplevel_xid = 0;
+    // GSM_INHIBITOR_FLAG_IDLE (8)
+    dbus_uint32_t flags = 8;
+    appended = dbus_message_append_args(
+        message, DBUS_TYPE_STRING, &application, DBUS_TYPE_UINT32,
+        &toplevel_xid, DBUS_TYPE_STRING, &reason, DBUS_TYPE_UINT32, &flags,
+        DBUS_TYPE_INVALID);
+  } else {
+    appended = dbus_message_append_args(
+        message, DBUS_TYPE_STRING, &application, DBUS_TYPE_STRING, &reason,
+        DBUS_TYPE_INVALID);
+  }
+  if (!appended) {
+    dbus_message_unref(message);
+    return false;
+  }
 
   DBusError error;
   dbus_error_init(&error);
@@ -149,15 +197,21 @@ bool TryInhibitScreensaver(DBusConnection* connection, uint32_t& cookie_out) {
   bool success = false;
   if (reply != nullptr) {
     dbus_uint32_t cookie = 0;
-    success = dbus_message_get_args(
-        reply, &error, DBUS_TYPE_UINT32, &cookie, DBUS_TYPE_INVALID);
-    dbus_message_unref(reply);
-    if (success) {
+    if (dbus_message_get_args(
+            reply, &error, DBUS_TYPE_UINT32, &cookie, DBUS_TYPE_INVALID) &&
+        cookie != 0) {
       cookie_out = cookie;
+      success = true;
     }
+    dbus_message_unref(reply);
   }
   if (dbus_error_is_set(&error)) {
-    LOG->Warn("LowLevelWindow_X11: D-Bus error: %s", error.message);
+    if (!dbus_error_has_name(&error, DBUS_ERROR_NAME_HAS_NO_OWNER) &&
+        !dbus_error_has_name(&error, DBUS_ERROR_SERVICE_UNKNOWN)) {
+      LOG->Trace(
+          "LowLevelWindow_X11: D-Bus error inhibiting %s (%s): %s",
+          service.bus_name, service.path, error.message);
+    }
     dbus_error_free(&error);
   }
   return success;
@@ -167,7 +221,10 @@ bool TryInhibitScreensaver(DBusConnection* connection, uint32_t& cookie_out) {
 
 void LowLevelWindow_X11::InhibitScreensaver() {
   if (dbus_ != nullptr) {
-    return;
+    if (dbus_connection_get_is_connected(dbus_)) {
+      return;
+    }
+    UninhibitScreensaver();
   }
 
   dbus_threads_init_default();
@@ -186,17 +243,20 @@ void LowLevelWindow_X11::InhibitScreensaver() {
   }
   dbus_connection_set_exit_on_disconnect(connection, FALSE);
 
-  uint32_t cookie = 0;
-  if (TryInhibitScreensaver(connection, cookie)) {
-    dbus_ = connection;
-    screensaver_cookie_ = cookie;
-    LOG->Info("LowLevelWindow_X11: inhibited screensaver");
-    return;
+  for (const DBusScreensaverService& service : kScreensaverServices) {
+    uint32_t cookie = 0;
+    if (TryInhibitScreensaver(connection, service, cookie)) {
+      dbus_ = connection;
+      screensaver_cookie_ = cookie;
+      screensaver_service_ = &service;
+      LOG->Info(
+          "LowLevelWindow_X11: inhibited screensaver via %s (%s)",
+          service.bus_name, service.path);
+      return;
+    }
   }
 
-  LOG->Warn(
-      "LowLevelWindow_X11: failed to inhibit screensaver via %s",
-      kScreenSaverBusName);
+  LOG->Warn("LowLevelWindow_X11: failed to inhibit screensaver via D-Bus");
   dbus_connection_close(connection);
   dbus_connection_unref(connection);
 }
@@ -206,31 +266,39 @@ void LowLevelWindow_X11::UninhibitScreensaver() {
     return;
   }
 
-  DBusMessage* message = dbus_message_new_method_call(
-      kScreenSaverBusName, kScreenSaverPath, kScreenSaverInterface,
-      "UnInhibit");
-  if (message != nullptr) {
-    dbus_uint32_t cookie = screensaver_cookie_;
-    dbus_message_append_args(
-        message, DBUS_TYPE_UINT32, &cookie, DBUS_TYPE_INVALID);
-
-    DBusError error;
-    dbus_error_init(&error);
-    DBusMessage* reply =
-        dbus_connection_send_with_reply_and_block(dbus_, message, 1000, &error);
-    if (reply != nullptr) {
-      dbus_message_unref(reply);
+  if (dbus_connection_get_is_connected(dbus_)) {
+    const char* uninhibit_method =
+        screensaver_service_->api == DBusScreensaverService::Api::kGnomeSession
+            ? "Uninhibit"
+            : "UnInhibit";
+    DBusMessage* message = dbus_message_new_method_call(
+        screensaver_service_->bus_name, screensaver_service_->path,
+        screensaver_service_->interface, uninhibit_method);
+    if (message != nullptr) {
+      dbus_message_set_auto_start(message, FALSE);
+      dbus_uint32_t cookie = screensaver_cookie_;
+      if (dbus_message_append_args(
+              message, DBUS_TYPE_UINT32, &cookie, DBUS_TYPE_INVALID)) {
+        DBusError error;
+        dbus_error_init(&error);
+        DBusMessage* reply = dbus_connection_send_with_reply_and_block(
+            dbus_, message, 1000, &error);
+        if (reply != nullptr) {
+          dbus_message_unref(reply);
+        }
+        if (dbus_error_is_set(&error)) {
+          LOG->Warn(
+              "LowLevelWindow_X11: failed to uninhibit screensaver via %s: %s",
+              screensaver_service_->bus_name, error.message);
+          dbus_error_free(&error);
+        }
+      }
+      dbus_message_unref(message);
     }
-    if (dbus_error_is_set(&error)) {
-      LOG->Warn(
-          "LowLevelWindow_X11: failed to uninhibit screensaver: %s",
-          error.message);
-      dbus_error_free(&error);
-    }
-    dbus_message_unref(message);
   }
 
   screensaver_cookie_ = 0;
+  screensaver_service_ = nullptr;
   dbus_connection_close(dbus_);
   dbus_connection_unref(dbus_);
   dbus_ = nullptr;
