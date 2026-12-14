@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Actor.h"
@@ -253,7 +254,7 @@ bool NoteSkinManager::LoadNoteSkinDataRecursive(
       }
     }
 
-    XmlFileUtil::MergeIniUnder(&ini, &data_out.metrics_);
+    data_out.metrics_.MergeUnder(std::move(ini));
 
     data_out.dir_search_order_.push_back(dir);
     if (is_variant) {

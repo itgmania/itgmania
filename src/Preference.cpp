@@ -7,7 +7,6 @@
 #include "RageLog.h"
 #include "StdString.h"
 #include "SubscriptionManager.h"
-#include "XmlFile.h"
 #include "global.h"
 
 static SubscriptionManager<IPreference> m_Subscribers;
@@ -37,25 +36,26 @@ void IPreference::LoadAllDefaults() {
   }
 }
 
-void IPreference::ReadAllPrefsFromNode(const XNode* node, bool is_static) {
-  ASSERT(node != nullptr);
+void IPreference::ReadAllPrefsFromSection(
+    const IniFile::Section* section, bool is_static) {
+  ASSERT(section != nullptr);
   for (IPreference* p : *m_Subscribers.subscribers_) {
-    p->ReadFrom(node, is_static);
+    p->ReadFrom(section, is_static);
   }
 }
 
-void IPreference::SavePrefsToNode(XNode* node) {
+void IPreference::SavePrefsToSection(IniFile::Section* section) {
   for (IPreference* p : *m_Subscribers.subscribers_) {
-    p->WriteTo(node);
+    p->WriteTo(section);
   }
 }
 
-void IPreference::ReadAllDefaultsFromNode(const XNode* node) {
-  if (node == nullptr) {
+void IPreference::ReadAllDefaultsFromSection(const IniFile::Section* section) {
+  if (section == nullptr) {
     return;
   }
   for (IPreference* p : *m_Subscribers.subscribers_) {
-    p->ReadDefaultFrom(node);
+    p->ReadDefaultFrom(section);
   }
 }
 
@@ -79,9 +79,9 @@ void IPreference::SetFromStack(lua_State* L) {
   lua_pop(L, 1);
 }
 
-void IPreference::ReadFrom(const XNode* node, bool is_static) {
+void IPreference::ReadFrom(const IniFile::Section* section, bool is_static) {
   std::string val;
-  if (node->GetAttrValue(name_, val)) {
+  if (section->GetValue(name_, val)) {
     FromString(val);
     if (is_static) {
       do_not_write_ = true;
@@ -89,18 +89,18 @@ void IPreference::ReadFrom(const XNode* node, bool is_static) {
   }
 }
 
-void IPreference::WriteTo(XNode* node) const {
+void IPreference::WriteTo(IniFile::Section* section) const {
   if (do_not_write_) {
     return;
   }
 
-  node->AppendAttr(name_, ToString());
+  section->SetValue(name_, ToString());
 }
 
-/* Load our value from the node, and make it the new default. */
-void IPreference::ReadDefaultFrom(const XNode* node) {
+/* Load our value from the section, and make it the new default. */
+void IPreference::ReadDefaultFrom(const IniFile::Section* section) {
   std::string val;
-  if (!node->GetAttrValue(name_, val)) {
+  if (!section->GetValue(name_, val)) {
     return;
   }
   SetDefaultFromString(val);

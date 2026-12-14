@@ -1380,22 +1380,22 @@ void Profile::LoadTypeFromDir(std::string dir) {
   if (FILEMAN->DoesFileExist(fn)) {
     IniFile ini;
     if (ini.ReadFile(fn)) {
-      const XNode* data = ini.GetChild("ListPosition");
+      const IniFile::Section* data = ini.GetSection("ListPosition");
       if (data != nullptr) {
         std::string type_str;
-        if (data->GetAttrValue("Type", type_str)) {
+        if (data->GetValue("Type", type_str)) {
           type_ = StringToProfileType(type_str);
           if (type_ >= NUM_ProfileType) {
             type_ = ProfileType_Normal;
           }
         }
-        data->GetAttrValue("Priority", list_priority_);
+        data->GetValue("Priority", list_priority_);
         std::string creation_date_str;
-        if (data->GetAttrValue("CreationTime", creation_date_str)) {
+        if (data->GetValue("CreationTime", creation_date_str)) {
           creation_time_.FromString(creation_date_str);
         }
         std::string date_str;
-        if (data->GetAttrValue("LastPlayedDate", date_str)) {
+        if (data->GetValue("LastPlayedDate", date_str)) {
           last_played_date_.FromString(date_str);
         }
         // Backward compatibility for profiles created before CreationTime

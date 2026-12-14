@@ -17,7 +17,6 @@
 #include "RageTypes.h"
 #include "RageUtil.h"
 #include "StdString.h"
-#include "XmlFile.h"
 #include "global.h"
 
 #define MS_MAX_NAME 32
@@ -61,7 +60,8 @@ void AnimatedTexture::Load(const std::string& tex_or_ini_path) {
           ini.GetError().c_str());
     }
 
-    const XNode* animated_texture = ini.GetChild("AnimatedTexture");
+    const IniFile::Section* animated_texture =
+        ini.GetSection("AnimatedTexture");
     if (animated_texture == nullptr) {
       RageException::Throw(
           "The animated texture file \"%s\" doesn't contain a section called "
@@ -69,10 +69,10 @@ void AnimatedTexture::Load(const std::string& tex_or_ini_path) {
           tex_or_ini_path.c_str());
     }
 
-    animated_texture->GetAttrValue("TexVelocityX", tex_velocity_.x_);
-    animated_texture->GetAttrValue("TexVelocityY", tex_velocity_.y_);
-    animated_texture->GetAttrValue("TexOffsetX", tex_offset_.x_);
-    animated_texture->GetAttrValue("TexOffsetY", tex_offset_.y_);
+    animated_texture->GetValue("TexVelocityX", tex_velocity_.x_);
+    animated_texture->GetValue("TexVelocityY", tex_velocity_.y_);
+    animated_texture->GetValue("TexOffsetX", tex_offset_.x_);
+    animated_texture->GetValue("TexOffsetY", tex_offset_.y_);
 
     for (int i = 0; i < 1000; i++) {
       std::string file_key = ssprintf("Frame%04d", i);
@@ -80,14 +80,14 @@ void AnimatedTexture::Load(const std::string& tex_or_ini_path) {
 
       std::string file_name;
       float delay = 0;
-      if (animated_texture->GetAttrValue(file_key, file_name) &&
-          animated_texture->GetAttrValue(delay_key, delay)) {
+      if (animated_texture->GetValue(file_key, file_name) &&
+          animated_texture->GetValue(delay_key, delay)) {
         std::string translate_x_key = ssprintf("TranslateX%04d", i);
         std::string translate_y_key = ssprintf("TranslateY%04d", i);
 
         RageVector2 offset(0, 0);
-        animated_texture->GetAttrValue(translate_x_key, offset.x_);
-        animated_texture->GetAttrValue(translate_y_key, offset.y_);
+        animated_texture->GetValue(translate_x_key, offset.x_);
+        animated_texture->GetValue(translate_y_key, offset.y_);
 
         RageTextureID id;
         id.filename_ = Dirname(tex_or_ini_path) + file_name;

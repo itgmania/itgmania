@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Actor.h"
@@ -33,8 +34,6 @@
 #include "StdString.h"
 #include "SubscriptionManager.h"
 #include "ThemeMetric.h"
-#include "XmlFile.h"
-#include "XmlFileUtil.h"
 #include "arch/ArchHooks/ArchHooks.h"
 #include "arch/Dialog/Dialog.h"
 #include "global.h"
@@ -335,8 +334,8 @@ void ThemeManager::LoadThemeMetrics(
      * need to load the derived theme first, to find out the name of the
      * fallback theme.  Avoid having to load IniFile twice, merging the fallback
      * theme into the derived theme that we've already loaded. */
-    XmlFileUtil::MergeIniUnder(&ini_metrics, &g_pLoadedThemeData->ini_metrics_);
-    XmlFileUtil::MergeIniUnder(&ini_strings, &g_pLoadedThemeData->ini_strings_);
+    g_pLoadedThemeData->ini_metrics_.MergeUnder(std::move(ini_metrics));
+    g_pLoadedThemeData->ini_strings_.MergeUnder(std::move(ini_strings));
 
     if (fallback.empty()) {
       break;
@@ -1278,11 +1277,11 @@ void ThemeManager::GetMetricsThatBeginWith(
     std::set<std::string>& value_names_out) {
   std::string metrics_group(raw_metrics_group);
   while (!metrics_group.empty()) {
-    const XNode* cur = g_pLoadedThemeData->ini_metrics_.GetChild(metrics_group);
+    const IniFile::Section* cur =
+        g_pLoadedThemeData->ini_metrics_.GetSection(metrics_group);
     if (cur != nullptr) {
       // Iterate over all metrics that match.
-      for (XAttrs::const_iterator j = cur->attrs_.lower_bound(value_name);
-           j != cur->attrs_.end(); ++j) {
+      for (auto j = cur->lower_bound(value_name); j != cur->end(); ++j) {
         const std::string& sv = j->first;
         if (Left(sv, value_name.size()) == value_name) {
           value_names_out.insert(sv);
@@ -1400,14 +1399,13 @@ class LunaThemeManager : public Luna<ThemeManager> {
 
   static void PushMetricNamesInGroup(const IniFile& ini, lua_State* L) {
     std::string group_name = SArg(1);
-    const XNode* metric_node = ini.GetChild(group_name);
-    if (metric_node != nullptr) {
+    const IniFile::Section* section = ini.GetSection(group_name);
+    if (section != nullptr) {
       // Placed in a table indexed by number, so the order is always the same.
-      lua_createtable(L, metric_node->attrs_.size(), 0);
+      lua_createtable(L, section->size(), 0);
       int next_index = 1;
-      for (XAttrs::const_iterator n = metric_node->attrs_.begin();
-           n != metric_node->attrs_.end(); ++n) {
-        LuaHelpers::Push(L, n->first);
+      for (const auto& [name, value] : *section) {
+        LuaHelpers::Push(L, name);
         lua_rawseti(L, -2, next_index);
         ++next_index;
       }

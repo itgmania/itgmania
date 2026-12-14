@@ -29,7 +29,6 @@
 #include "SongCacheIndex.h"
 #include "SpecialFiles.h"
 #include "Sprite.h"
-#include "XmlFile.h"
 #include "global.h"
 
 static Preference<bool> g_bPalettedImageCache("PalettedImageCache", false);
@@ -105,9 +104,7 @@ void ImageCache::Demand(std::string image_dir) {
   }
 
   LockMut(g_ImageCacheMutex);
-  FOREACH_CONST_Child(&image_data_, p) {
-    std::string image_path = p->GetName();
-
+  for (const auto& [image_path, section] : image_data_.GetSections()) {
     if (g_ImagePathToImage.find(image_path) != g_ImagePathToImage.end()) {
       continue; /* already loaded */
     }
