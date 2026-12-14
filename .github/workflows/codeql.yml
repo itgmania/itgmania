@@ -1,36 +1,62 @@
 name: "CodeQL Advanced"
 
 on:
-    push:
-        branches: [release, beta]
-        paths:
-            - "**.h"
-            - "**.hpp"
-            - "**.c"
-            - "**.cpp"
-            - "**.mm"
-    pull_request:
-        branches: [beta]
-        paths:
-            - "**.h"
-            - "**.hpp"
-            - "**.c"
-            - "**.cpp"
-            - "**.mm"
+  push:
+    branches: [release, beta]
+    paths:
+      - "src/**.h"
+      - "src/**.hpp"
+      - "src/**.c"
+      - "src/**.cpp"
+      - "src/**.mm"
+      - ".github/workflows/codeql.yml"
+      - ".github/codeql/codeql-config.yml"
+  pull_request:
+    branches: [beta]
+    paths:
+      - "src/**.h"
+      - "src/**.hpp"
+      - "src/**.c"
+      - "src/**.cpp"
+      - "src/**.mm"
+      - ".github/workflows/codeql.yml"
+      - ".github/codeql/codeql-config.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
     name: Analyze C++
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
-      # required for all workflows
+      contents: read
       security-events: write
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7.0.1
       with:
-          submodules: recursive
+        submodules: recursive
+        persist-credentials: false
+
+    - name: Install dependencies
+      uses: $/.github/actions/setup-env
+      with:
+        os: ubuntu-24.04
+        ccache: 'false'
+
+    - name: Configure
+      run: cmake -B build ${{ env.CMAKE_FLAGS }}
+
+    # Pre-build external dependencies before CodeQL initializes so the
+    # extractor only traces and analyzes ITGmania's own sources in src/.
+    - name: Build external dependencies
+      run: |
+        cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target ffmpeg
+        make -C build/extern -j$(nproc)
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
@@ -41,17 +67,8 @@ jobs:
         dependency-caching: true
         config-file: ./.github/codeql/codeql-config.yml
 
-    - name: Install dependencies
-      uses: $/.github/actions/setup-env
-      with:
-        os: ubuntu-24.04
-        ccache: 'false'
-
-    - name: Configure
-      run: cmake -B build ${{ env.CMAKE_FLAGS }}
-    
     - name: Build
-      run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }}
+      run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target ITGmania
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4.39.5
