@@ -45,7 +45,7 @@ runs:
       if: runner.os == 'Windows'
       uses: microsoft/setup-msbuild@v3.0.0
       with:
-        msbuild-architecture: x64
+        msbuild-architecture: ${{ inputs.os == 'windows-11-arm' && 'arm64' || 'x64' }}
 
     - name: Set CMake environment variables (Linux)
       if: runner.os == 'Linux'
@@ -71,9 +71,16 @@ runs:
       shell: bash
 
     - name: Set CMake environment variables (Windows)
-      if: runner.os == 'Windows'
+      if: inputs.os == 'windows-2022'
       run: |
         echo "CMAKE_BUILD_FLAGS=--parallel $env:NUMBER_OF_PROCESSORS" >> $env:GITHUB_ENV
+        echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
+      shell: pwsh
+
+    - name: Set CMake platform (Windows ARM64)
+      if: inputs.os == 'windows-11-arm'
+      run: |
+        echo "CMAKE_FLAGS=-A ARM64" >> $env:GITHUB_ENV
         echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
       shell: pwsh
 
