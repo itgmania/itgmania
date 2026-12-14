@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 #include "RageException.h"
 #include "RageFile.h"
@@ -198,11 +200,20 @@ bool RageFileDriverDirect::Remove(const std::string& raw_path) {
       fdb_->DelFile(path);
       return true;
 
-    case RageFileManager::TYPE_DIR:
-      if (DoRmdir((root_ + path).c_str()) == -1) {
-        WARN("rmdir failed: " + path);
+    case RageFileManager::TYPE_DIR: {
+      std::error_code error;
+      if (!std::filesystem::remove(
+              std::filesystem::u8path(root_ + path), error)) {
+        if (error) {
+          WARN(ssprintf(
+              "remove failed for '%s': %s", path.c_str(),
+              error.message().c_str()));
+        } else {
+          WARN("remove failed: " + path);
+        }
         return false;
       }
+    }
       fdb_->DelFile(path);
       return true;
 
