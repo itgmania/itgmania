@@ -158,3 +158,29 @@ TEST(StepParityTest, StepsGetNoteAnnotationsOnDemand) {
 }
 
 }  // namespace
+
+TEST(StepParityTest, CompletePosePreservesHeldFootOnLaterRows) {
+  const auto* layout = StepParity::GetStageLayout(StepsType_dance_single);
+  NoteData notes;
+  notes.SetNumTracks(4);
+  TapNote hold = TAP_ORIGINAL_HOLD_HEAD;
+  hold.duration_ = 192;
+  notes.SetTapNote(0, 0, hold);
+  notes.SetTapNote(3, 48, TAP_ORIGINAL_TAP);
+  notes.SetTapNote(1, 96, TAP_ORIGINAL_TAP);
+  TimingData timing;
+  timing.AddSegment(BPMSegment(0, 120.0f));
+  const auto rows = StepParity::Analyze(*layout, notes, timing);
+  ASSERT_EQ(rows.size(), 3u);
+  const auto held_foot = rows.front().columns_[0];
+  ASSERT_NE(held_foot, StepParity::Foot_None);
+  for (const auto& row : rows) {
+    EXPECT_EQ(row.pose_columns_[held_foot], 0);
+    for (int c = 0; c < 4; ++c) {
+      if (row.columns_[c] != StepParity::Foot_None) {
+        EXPECT_EQ(row.pose_columns_[row.columns_[c]], c);
+      }
+    }
+  }
+  EXPECT_EQ(rows.back().columns_[0], StepParity::Foot_None);
+}

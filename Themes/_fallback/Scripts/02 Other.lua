@@ -73,6 +73,22 @@ function ComboTransformCommand( self, params )
 	self:y( y )
 end
 
+function DancingBotPositionCommand( self, params )
+	local screen = params.Screen
+	local mode = params.Playing and "Playing" or "Edit"
+	local heights = { "Low", "Middle", "High" }
+	local position = (params.Position - 1) % 6 + 1
+	local side = position <= 3 and "Left" or "Right"
+	local height = heights[(position - 1) % 3 + 1]
+	local prefix = "DancingBot" .. mode
+	local proximity = params.Position > 6 and "Near" or ""
+
+	self:xy(
+		THEME:GetMetric(screen, prefix .. proximity .. side .. "X"),
+		THEME:GetMetric(screen, prefix .. height .. "Y")
+	):zoom(THEME:GetMetric(screen, prefix .. "Zoom"))
+end
+
 function GetEditModeSubScreens()
 	return
 		"ScreenMiniMenuEditHelp," ..
