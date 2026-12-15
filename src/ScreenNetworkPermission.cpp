@@ -1,11 +1,8 @@
 #include "ScreenNetworkPermission.h"
 
 #include <algorithm>
-#include <set>
-#include <vector>
 
 #include "ActorUtil.h"
-#include "CryptManager.h"
 #include "InputEventPlus.h"
 #include "NetworkManager.h"
 #include "Preference.h"
@@ -18,16 +15,16 @@
 #include "global.h"
 
 namespace {
-/* Do not expose the password verifier through PREFSMAN:GetPreference. */
+/* Do not expose the operator PIN through PREFSMAN:GetPreference. */
 class PinPreference : public Preference<std::string> {
  public:
   PinPreference()
       : Preference<std::string>(
-            "OperatorPinHash", "", nullptr, PreferenceType::Immutable) {}
+            "OperatorPin", "", nullptr, PreferenceType::Immutable) {}
   void PushValue(lua_State* L) const override { lua_pushnil(L); }
 };
 
-PinPreference pinHash;
+PinPreference operatorPin;
 int failedAttempts = 0;
 double nextAttempt = 0;
 constexpr int pinLength = 6;
@@ -37,12 +34,8 @@ bool IsValid(const std::string& pin) {
          pin.find_first_not_of("0123456789") == std::string::npos;
 }
 
-std::string Hash(const std::string& pin, const std::string& salt) {
-  return BinaryToHex(CryptManager::GetSHA256ForString(salt + pin));
-}
-
 namespace OperatorPin {
-bool IsConfigured() { return !pinHash.Get().empty(); }
+bool IsConfigured() { return !operatorPin.Get().empty(); }
 
 bool CanAttempt() { return RageTimer::GetTimeSinceStart() >= nextAttempt; }
 
@@ -50,21 +43,7 @@ bool Check(const std::string& pin) {
   if (!CanAttempt()) {
     return false;
   }
-  std::vector<std::string> parts;
-  split(pinHash.Get(), ":", parts);
-  bool matches = false;
-  if (IsValid(pin) && parts.size() == 3 && parts[0] == "sha256" &&
-      parts[1].size() == 32 && parts[2].size() == 64) {
-    const std::string actual = Hash(pin, parts[1]);
-    if (actual.size() == parts[2].size()) {
-      unsigned int difference = 0;
-      for (size_t i = 0; i < actual.size(); ++i) {
-        difference |= static_cast<unsigned char>(actual[i]) ^
-                      static_cast<unsigned char>(parts[2][i]);
-      }
-      matches = difference == 0;
-    }
-  }
+  const bool matches = IsValid(pin) && pin == operatorPin.Get();
   if (matches) {
     failedAttempts = 0;
     nextAttempt = 0;
@@ -79,14 +58,7 @@ bool Set(const std::string& pin) {
   if (!IsValid(pin)) {
     return false;
   }
-  unsigned char random[16];
-  CryptManager::GetRandomBytes(random, sizeof(random));
-  const std::string salt = BinaryToHex(random, sizeof(random));
-  const std::string hash = Hash(pin, salt);
-  if (hash.empty()) {
-    return false;
-  }
-  pinHash.Set("sha256:" + salt + ":" + hash);
+  operatorPin.Set(pin);
   PREFSMAN->SavePrefsToDisk();
   failedAttempts = 0;
   nextAttempt = 0;

@@ -31,8 +31,9 @@ making a request. These remain listed for the session when blocked history is cl
 Approvals apply to all Lua code using `NETWORK`, including charts.
 `HttpEnabled=0` blocks connections regardless of host approvals.
 
-Use **Change operator PIN** to choose a new PIN. If it is lost, exit the game
-and clear `OperatorPinHash` in `Preferences.ini` to repeat setup.
+The PIN is saved directly as `OperatorPin` in `Save/Preferences.ini`.
+Use **Change operator PIN** to choose a new PIN. To repeat setup, exit the game
+and clear `OperatorPin` in `Preferences.ini`.
 
 Themes with custom operator menus can add a row targeting
 `ScreenNetworkPermission`. The engine handles authentication and permission
