@@ -1020,7 +1020,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
     };
 
     args.onBlocked = [p, url = args.url_, on_progress_ref, on_response_ref]() {
-      p->EnqueueMainThreadTask([url_, on_progress_ref, on_response_ref]() {
+      p->EnqueueMainThreadTask([url, on_progress_ref, on_response_ref]() {
         Lua* L = LUA->Get();
         luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
         if (on_response_ref != LUA_NOREF) {
@@ -1166,7 +1166,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
     };
 
     args.onBlocked = [p, url = args.url_, on_message_ref]() {
-      p->EnqueueMainThreadTask([url_, on_message_ref]() {
+      p->EnqueueMainThreadTask([url, on_message_ref]() {
         Lua* L = LUA->Get();
         if (on_message_ref != LUA_NOREF) {
           handleWebSocketUrlForbidden(L, url, on_message_ref);
