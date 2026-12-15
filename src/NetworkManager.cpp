@@ -398,6 +398,36 @@ void NetworkManager::RequestPermission(
   });
 }
 
+bool NetworkManager::RegisterHost(const std::string& host) {
+  std::string hostname = host;
+  MakeLower(hostname);
+  std::string parsedHost;
+  const std::string authority =
+      hostname.find(':') == std::string::npos ? hostname : "[" + hostname + "]";
+  if (hostname.empty() || hostname.size() > 253 ||
+      std::count(hostname.begin(), hostname.end(), ':') == 1 ||
+      !GetNetworkHost("https://" + authority, parsedHost) ||
+      parsedHost != hostname) {
+    return false;
+  }
+  registeredHosts.insert(hostname);
+  return true;
+}
+
+bool NetworkManager::HostMatchesRule(
+    const std::string& host, const std::string& allowed_host) {
+  // subdomain wildcards; ".domain" doesn't match "*.domain", but "a.domain"
+  // does
+  if (allowed_host.substr(0, 2) == "*." &&
+      host.length() >= allowed_host.length()) {
+    size_t pos = host.length() - allowed_host.length() + 1;
+    if (host.substr(pos) == allowed_host.substr(1)) {
+      return true;
+    }
+  }
+  return host == allowed_host;
+}
+
 void NetworkManager::GrantPermission(const std::string& host, bool remember) {
   const std::string hostname =
       host.substr(0, 2) == "*." ? host.substr(2) : host;
@@ -475,18 +505,7 @@ bool NetworkManager::IsUrlAllowed(const std::string& url) {
       sessionAllowedHosts.end());
 
   for (const std::string& allowed_host : allowed_hosts) {
-    // subdomain wildcards; ".domain" doesn't match "*.domain", but "a.domain"
-    // does
-    if (allowed_host.substr(0, 2) == "*." &&
-        host.length() >= allowed_host.length()) {
-      size_t pos = host.length() - allowed_host.length() + 1;
-      if (host.substr(pos) == allowed_host.substr(1)) {
-        return true;
-      }
-    }
-
-    // literal match
-    if (host == allowed_host) {
+    if (HostMatchesRule(host, allowed_host)) {
       return true;
     }
   }
@@ -808,6 +827,11 @@ class LunaNetworkManager : public Luna<NetworkManager> {
     std::string url = SArg(1);
 
     lua_pushboolean(L, p->IsUrlAllowed(url));
+    return 1;
+  }
+
+  static int RegisterHost(T* p, lua_State* L) {
+    lua_pushboolean(L, p->RegisterHost(SArg(1)));
     return 1;
   }
 
@@ -1196,6 +1220,7 @@ class LunaNetworkManager : public Luna<NetworkManager> {
 
   LunaNetworkManager() {
     ADD_METHOD(IsUrlAllowed);
+    ADD_METHOD(RegisterHost);
     ADD_METHOD(HttpRequest);
     ADD_METHOD(WebSocket);
     ADD_METHOD(UrlEncode);

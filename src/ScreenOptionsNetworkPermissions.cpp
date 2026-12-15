@@ -110,6 +110,8 @@ void ScreenOptionsNetworkPermissions::BeginScreen() {
 void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
   std::set<std::string> hosts = NETWORK->blockedHosts;
   hosts.insert(
+      NETWORK->registeredHosts.begin(), NETWORK->registeredHosts.end());
+  hosts.insert(
       NETWORK->sessionAllowedHosts.begin(), NETWORK->sessionAllowedHosts.end());
   std::vector<std::string> saved;
   std::string allowed = NETWORK->httpAllowHosts.Get();
@@ -131,11 +133,19 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
     row.m_bAllowThemeItems = false;
     row.m_sName = host;
     row.m_sExplanationName = "Network Permissions";
-    const char* status =
-        std::find(saved.begin(), saved.end(), host) != saved.end()
-            ? "AllowedAlways"
-        : NETWORK->sessionAllowedHosts.count(host) != 0 ? "AllowedSession"
-                                                        : "Blocked";
+    const bool allowedAlways = std::any_of(
+        saved.begin(), saved.end(), [&host](const std::string& allowedHost) {
+          return NetworkManager::HostMatchesRule(host, allowedHost);
+        });
+    const bool allowedSession = std::any_of(
+        NETWORK->sessionAllowedHosts.begin(),
+        NETWORK->sessionAllowedHosts.end(),
+        [&host](const std::string& allowedHost) {
+          return NetworkManager::HostMatchesRule(host, allowedHost);
+        });
+    const char* status = allowedAlways    ? "AllowedAlways"
+                         : allowedSession ? "AllowedSession"
+                                          : "Blocked";
     row.m_vsChoices.clear();
     row.m_vsChoices.push_back(
         THEME->GetString("ScreenNetworkPermission", status));

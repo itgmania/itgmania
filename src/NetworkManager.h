@@ -197,6 +197,8 @@ class NetworkManager {
   ~NetworkManager();
 
   bool IsUrlAllowed(const std::string& url);
+  /* Add a host to the operator's review list without granting access. */
+  bool RegisterHost(const std::string& host);
   HttpRequestFuturePtr HttpRequest(const HttpRequestArgs& args);
   WebSocketHandlePtr WebSocket(const WebSocketArgs& args);
   void CloseAllWebSockets();
@@ -216,11 +218,14 @@ class NetworkManager {
   void RequestPermission(
       const std::string& url, std::function<void(bool)> onDecision,
       std::function<bool()> isCancelled);
+  static bool HostMatchesRule(
+      const std::string& host, const std::string& allowedHost);
   void GrantPermission(const std::string& host, bool remember);
   void RevokePermission(const std::string& host);
 
   /* Only hostnames are retained; blocked requests finish immediately. */
   std::set<std::string> blockedHosts;
+  std::set<std::string> registeredHosts;
   std::set<std::string> sessionAllowedHosts;
 
   void RunWebSocketWorker();

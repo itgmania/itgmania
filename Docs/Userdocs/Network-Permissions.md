@@ -25,7 +25,8 @@ module and retry; blocked requests are not retried automatically.
 The list includes saved approvals, session approvals, and up to 64 blocked or
 revoked entries. **Clear blocked-host list** clears only that session's blocked
 history. It does not change permissions, and another denied request can add a
-host again.
+host again. Themes can also register declared hosts for review without
+making a request. These remain listed for the session when blocked history is cleared.
 
 Approvals apply to all Lua code using `NETWORK`, including charts.
 `HttpEnabled=0` blocks connections regardless of host approvals.

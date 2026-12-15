@@ -3732,6 +3732,10 @@ end
 	<Function name='IsUrlAllowed' return='bool' arguments='string url' since='ITGmania 0.5.1'>
 		Returns true if access to <code>url</code> is allowed by the preferences or a session permission. Does not display a permission prompt.
 	</Function>
+	<Function name='RegisterHost' return='bool' arguments='string host'>
+		Adds a hostname or IP address to the Network Permissions list for operator review. Does not connect or grant permission.<br />
+		Returns false for invalid hosts. Pass a bare host without a scheme, port, path, or wildcard.
+	</Function>
 	<Function name='HttpRequest' return='HttpRequestFuture' arguments='table params' since='ITGmania 0.5.1'>
 		Performs an HTTP request.<br />
 		Returns a future. Requests to unapproved hosts call <code>onResponse</code> with <code>HttpErrorCode_Blocked</code>. After an operator approves the host, the caller must make a new request.<br />
