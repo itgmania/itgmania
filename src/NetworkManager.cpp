@@ -118,7 +118,8 @@ void HttpRequestPool::Enqueue(
       return;
     }
 
-    this->queue_.push_back(Job{request, std::move(task), this->next_sequence_++});
+    this->queue_.push_back(
+        Job{request, std::move(task), this->next_sequence_++});
 
     // Start another thread when there are more requests waiting than idle
     // threads to take them.
@@ -312,7 +313,8 @@ void NetworkManager::RunWebSocketWorker() {
                !this->web_socket_worker_queue_.empty();
       });
 
-      if (this->shutdown_workers_.load() && this->web_socket_worker_queue_.empty()) {
+      if (this->shutdown_workers_.load() &&
+          this->web_socket_worker_queue_.empty()) {
         return;
       }
 
@@ -390,8 +392,8 @@ void NetworkManager::RequestPermission(
       return;
     }
     std::string host;
-    if (http_enabled_.Get() && GetNetworkHost(url, host) && host.size() <= 253 &&
-        blockedHosts.size() < 64) {
+    if (http_enabled_.Get() && GetNetworkHost(url, host) &&
+        host.size() <= 253 && blockedHosts.size() < 64) {
       blockedHosts.insert(host);
     }
     onDecision(false);
@@ -583,8 +585,9 @@ HttpRequestFuturePtr NetworkManager::HttpRequest(const HttpRequestArgs& args) {
           req->cancel = true;
         }
 
-        HttpRequestPool& pool = args.download_file_.empty() ? *this->request_pool_
-                                                          : *this->download_pool_;
+        HttpRequestPool& pool = args.download_file_.empty()
+                                    ? *this->request_pool_
+                                    : *this->download_pool_;
         pool.Enqueue(
             req,
             [this, req, args, download_file, download_filename](
@@ -602,8 +605,8 @@ HttpRequestFuturePtr NetworkManager::HttpRequest(const HttpRequestArgs& args) {
 
                 if (!error.empty()) {
                   std::string error_message = "could not write to " +
-                                             download_file->GetPath() + ": " +
-                                             error;
+                                              download_file->GetPath() + ": " +
+                                              error;
                   FILEMAN->Remove(download_filename);
                   return [args, error_message]() {
                     if (args.on_file_error_) {
@@ -986,22 +989,23 @@ class LunaNetworkManager : public Luna<NetworkManager> {
     lua_pop(L, 1);
 
     args.on_file_error_ = [p, on_progress_ref,
-                        on_response_ref](const std::string& error_message) {
-      p->EnqueueMainThreadTask([error_message, on_progress_ref, on_response_ref]() {
-        Lua* L = LUA->Get();
+                           on_response_ref](const std::string& error_message) {
+      p->EnqueueMainThreadTask(
+          [error_message, on_progress_ref, on_response_ref]() {
+            Lua* L = LUA->Get();
 
-        luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
+            luaL_unref(L, LUA_REGISTRYINDEX, on_progress_ref);
 
-        if (on_response_ref != LUA_NOREF) {
-          handleFileError(L, error_message, on_response_ref);
-        }
+            if (on_response_ref != LUA_NOREF) {
+              handleFileError(L, error_message, on_response_ref);
+            }
 
-        LUA->Release(L);
-      });
+            LUA->Release(L);
+          });
     };
 
     args.on_response_ = [p, on_progress_ref,
-                       on_response_ref](const ix::HttpResponsePtr& response) {
+                         on_response_ref](const ix::HttpResponsePtr& response) {
       p->EnqueueMainThreadTask([response, on_progress_ref, on_response_ref]() {
         Lua* L = LUA->Get();
 
@@ -1135,18 +1139,18 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       ix::WebSocketCloseInfo close_info = msg.closeInfo;
       bool binary = msg.binary;
 
-      p->EnqueueMainThreadTask(
-          [type, data, error_info, open_info, close_info, binary, on_message_ref]() {
-            Lua* L = LUA->Get();
+      p->EnqueueMainThreadTask([type, data, error_info, open_info, close_info,
+                                binary, on_message_ref]() {
+        Lua* L = LUA->Get();
 
-            if (on_message_ref != LUA_NOREF) {
-              handleMessage(
-                  L, type, data, error_info, open_info, close_info, binary,
-                  on_message_ref);
-            }
+        if (on_message_ref != LUA_NOREF) {
+          handleMessage(
+              L, type, data, error_info, open_info, close_info, binary,
+              on_message_ref);
+        }
 
-            LUA->Release(L);
-          });
+        LUA->Release(L);
+      });
     };
 
     args.on_close_ = [p, on_message_ref]() {
@@ -1385,7 +1389,8 @@ class LunaNetworkManager : public Luna<NetworkManager> {
       Lua* L, ix::WebSocketMessageType type, const std::string& data,
       const ix::WebSocketErrorInfo& error_info,
       const ix::WebSocketOpenInfo& open_info,
-      const ix::WebSocketCloseInfo& close_info, bool binary, int on_message_ref) {
+      const ix::WebSocketCloseInfo& close_info, bool binary,
+      int on_message_ref) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, on_message_ref);
 
     lua_newtable(L);

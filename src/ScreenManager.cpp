@@ -523,9 +523,9 @@ void ScreenManager::Draw() {
 }
 
 void ScreenManager::Input(const InputEventPlus& input) {
-  if (m_sDelayedScreen.empty() && !g_ScreenStack.empty() &&
-      !g_ScreenStack.back().m_pScreen->AllowOverlayInput()) {
-    g_ScreenStack.back().m_pScreen->Input(input);
+  if (delayed_screen_.empty() && !g_ScreenStack.empty() &&
+      !g_ScreenStack.back().screen_->AllowOverlayInput()) {
+    g_ScreenStack.back().screen_->Input(input);
     return;
   }
   //	LOG->Trace( "ScreenManager::Input( %d-%d, %d-%d, %d-%d, %d-%d )",

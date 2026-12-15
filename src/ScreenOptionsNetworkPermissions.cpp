@@ -25,7 +25,7 @@ class ScreenNetworkHostAction : public ScreenPrompt {
     ScreenPrompt::BeginScreen();
     const char* labels[] = {"AllowSession", "AlwaysAllow", "Revoke"};
     for (int i = 0; i < NUM_PromptAnswer; ++i) {
-      m_textAnswer[i].SetText(
+      text_answer_[i].SetText(
           THEME->GetString("ScreenNetworkPermission", labels[i]));
     }
   }
@@ -35,8 +35,8 @@ class ScreenNetworkHostAction : public ScreenPrompt {
     if (IsTransitioning()) {
       return false;
     }
-    if (input.type == IET_FIRST_PRESS &&
-        input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+    if (input.type_ == IET_FIRST_PRESS &&
+        input.device_i_ == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
       return MenuBack(input);
     }
     return ScreenPrompt::Input(input);
@@ -50,9 +50,9 @@ class ScreenNetworkHostAction : public ScreenPrompt {
     return ScreenPrompt::MenuRight(input);
   }
   void End(bool cancelled) override {
-    s_LastAnswer = m_Answer;
-    s_bCancelledLast = cancelled;
-    m_smSendOnPop = SM_BackFromNetworkHostActions;
+    last_answer_ = answer_;
+    cancelled_last_ = cancelled;
+    send_on_pop_ = SM_BackFromNetworkHostActions;
     if (cancelled) {
       Cancel(SM_GoToNextScreen);
     } else {
@@ -81,8 +81,8 @@ bool ScreenOptionsNetworkPermissions::Input(const InputEventPlus& input) {
   if (!IsAuthenticated()) {
     return true;
   }
-  if (input.type == IET_FIRST_PRESS &&
-      input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+  if (input.type_ == IET_FIRST_PRESS &&
+      input.device_i_ == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
     return MenuBack(input);
   }
   return ScreenOptions::Input(input);
@@ -114,7 +114,7 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
   hosts.insert(
       NETWORK->sessionAllowedHosts.begin(), NETWORK->sessionAllowedHosts.end());
   std::vector<std::string> saved;
-  std::string allowed = NETWORK->httpAllowHosts.Get();
+  std::string allowed = NETWORK->http_allow_hosts_.Get();
   MakeLower(allowed);
   split(allowed, ",", saved);
   for (const std::string& host : saved) {
@@ -127,12 +127,12 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
   for (const std::string& host : m_vHosts) {
     OptionRowHandler* handler =
         OptionRowHandlerUtil::Make(ParseCommands("gamecommand;name,dummy"));
-    OptionRowDefinition& row = handler->m_Def;
-    row.m_layoutType = LAYOUT_SHOW_ALL_IN_ROW;
-    row.m_bAllowThemeTitle = false;
-    row.m_bAllowThemeItems = false;
-    row.m_sName = host;
-    row.m_sExplanationName = "Network Permissions";
+    OptionRowDefinition& row = handler->def_;
+    row.layout_type_ = LAYOUT_SHOW_ALL_IN_ROW;
+    row.allow_theme_title_ = false;
+    row.allow_theme_items_ = false;
+    row.name_ = host;
+    row.explanation_name_ = "Network Permissions";
     const bool allowedAlways = std::any_of(
         saved.begin(), saved.end(), [&host](const std::string& allowedHost) {
           return NetworkManager::HostMatchesRule(host, allowedHost);
@@ -146,33 +146,32 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
     const char* status = allowedAlways    ? "AllowedAlways"
                          : allowedSession ? "AllowedSession"
                                           : "Blocked";
-    row.m_vsChoices.clear();
-    row.m_vsChoices.push_back(
-        THEME->GetString("ScreenNetworkPermission", status));
+    row.choices_.clear();
+    row.choices_.push_back(THEME->GetString("ScreenNetworkPermission", status));
     handlers.push_back(handler);
   }
   const char* actions[] = {"ChangePin", "ClearBlocked", "Back"};
   for (const char* action : actions) {
     OptionRowHandler* handler =
         OptionRowHandlerUtil::Make(ParseCommands("gamecommand;name,dummy"));
-    OptionRowDefinition& row = handler->m_Def;
-    row.m_layoutType = LAYOUT_SHOW_ALL_IN_ROW;
-    row.m_bAllowThemeTitle = false;
-    row.m_bAllowThemeItems = false;
-    row.m_sName = THEME->GetString("ScreenNetworkPermission", action);
-    row.m_sExplanationName = "Network Permissions";
-    row.m_vsChoices.clear();
-    row.m_vsChoices.push_back("");
+    OptionRowDefinition& row = handler->def_;
+    row.layout_type_ = LAYOUT_SHOW_ALL_IN_ROW;
+    row.allow_theme_title_ = false;
+    row.allow_theme_items_ = false;
+    row.name_ = THEME->GetString("ScreenNetworkPermission", action);
+    row.explanation_name_ = "Network Permissions";
+    row.choices_.clear();
+    row.choices_.push_back("");
     handlers.push_back(handler);
   }
   InitMenu(handlers);
   if (restart) {
     RestartOptions();
     /* InitMenu runs RowInitCommand, which can hide newly created rows. */
-    for (OptionRow* row : m_pRows) {
-      row->RunCommands(THEME->GetMetricA(m_sName, "RowOnCommand"));
+    for (OptionRow* row : rows_) {
+      row->RunCommands(THEME->GetMetricA(name_, "RowOnCommand"));
     }
-    m_frameContainer.SortByDrawOrder();
+    frame_container_.SortByDrawOrder();
   }
 }
 
@@ -181,7 +180,7 @@ void ScreenOptionsNetworkPermissions::ProcessMenuStart(
   if (IsTransitioning() || !IsAuthenticated() || m_bHostMenuOpen) {
     return;
   }
-  const int row = m_iCurrentRow[GAMESTATE->GetMasterPlayerNumber()];
+  const int row = current_row_[GAMESTATE->GetMasterPlayerNumber()];
   const int hosts = static_cast<int>(m_vHosts.size());
   if (row < 0) {
     return;
@@ -221,8 +220,8 @@ void ScreenOptionsNetworkPermissions::HandleScreenMessage(
       return;
     }
     m_bHostMenuOpen = false;
-    if (!ScreenPrompt::s_bCancelledLast) {
-      const int action = ScreenPrompt::s_LastAnswer;
+    if (!ScreenPrompt::cancelled_last_) {
+      const int action = ScreenPrompt::last_answer_;
       if (action == 2) {
         NETWORK->RevokePermission(m_sSelectedHost);
       } else if (action == 0 || action == 1) {

@@ -74,22 +74,22 @@ void ScreenNetworkPermission::Init() {
   const char* names[] = {"Title", "Status", "Pin"};
   BitmapText* texts[] = {&m_Title, &m_Status, &m_Pin};
   for (int i = 0; i < 3; ++i) {
-    texts[i]->LoadFromFont(THEME->GetPathF(m_sName, "answer"));
+    texts[i]->LoadFromFont(THEME->GetPathF(name_, "answer"));
     texts[i]->SetName(names[i]);
-    ActorUtil::LoadAllCommandsAndSetXY(*texts[i], m_sName);
+    ActorUtil::LoadAllCommandsAndSetXY(*texts[i], name_);
     texts[i]->PlayCommand("On");
     AddChild(texts[i]);
   }
   m_Keypad.SetName("Keypad");
-  ActorUtil::LoadAllCommandsAndSetXY(m_Keypad, m_sName);
+  ActorUtil::LoadAllCommandsAndSetXY(m_Keypad, name_);
   m_Keypad.PlayCommand("On");
   AddChild(&m_Keypad);
-  const float spacingX = THEME->GetMetricF(m_sName, "KeySpacingX");
-  const float spacingY = THEME->GetMetricF(m_sName, "KeySpacingY");
+  const float spacingX = THEME->GetMetricF(name_, "KeySpacingX");
+  const float spacingY = THEME->GetMetricF(name_, "KeySpacingY");
   for (int i = 0; i < 12; ++i) {
-    m_Keys[i].LoadFromFont(THEME->GetPathF(m_sName, "answer"));
+    m_Keys[i].LoadFromFont(THEME->GetPathF(name_, "answer"));
     m_Keys[i].SetName("Key");
-    ActorUtil::LoadAllCommands(m_Keys[i], m_sName);
+    ActorUtil::LoadAllCommands(m_Keys[i], name_);
     m_Keys[i].PlayCommand("On");
     m_Keys[i].SetXY((i % 3 - 1) * spacingX, (i / 3) * spacingY);
     m_Keypad.AddChild(&m_Keys[i]);
@@ -117,14 +117,14 @@ void ScreenNetworkPermission::ShowPin(State state) {
   const char* question = state == State::EnterPin    ? "EnterPin"
                          : state == State::CreatePin ? "CreatePin"
                                                      : "ConfirmPin";
-  m_Title.SetText(THEME->GetString(m_sName, question));
-  m_Status.SetText(THEME->GetString(m_sName, "PinInstructions"));
+  m_Title.SetText(THEME->GetString(name_, question));
+  m_Status.SetText(THEME->GetString(name_, "PinInstructions"));
   RefreshDisplay();
 }
 
 void ScreenNetworkPermission::SubmitPin() {
   if (m_sPin.size() != 6) {
-    m_Status.SetText(THEME->GetString(m_sName, "PinLength"));
+    m_Status.SetText(THEME->GetString(name_, "PinLength"));
     return;
   }
   if (m_State == State::CreatePin) {
@@ -136,21 +136,21 @@ void ScreenNetworkPermission::SubmitPin() {
     if (m_sPin != m_sNewPin) {
       m_sNewPin.clear();
       ShowPin(State::CreatePin);
-      m_Status.SetText(THEME->GetString(m_sName, "PinMismatch"));
+      m_Status.SetText(THEME->GetString(name_, "PinMismatch"));
       return;
     }
     if (!OperatorPin::Set(m_sPin)) {
-      m_Status.SetText(THEME->GetString(m_sName, "PinSaveFailed"));
+      m_Status.SetText(THEME->GetString(name_, "PinSaveFailed"));
       return;
     }
   } else if (m_State == State::EnterPin) {
     if (!OperatorPin::CanAttempt()) {
-      m_Status.SetText(THEME->GetString(m_sName, "TryAgain"));
+      m_Status.SetText(THEME->GetString(name_, "TryAgain"));
       return;
     }
     if (!OperatorPin::Check(m_sPin)) {
       m_sPin.clear();
-      m_Status.SetText(THEME->GetString(m_sName, "IncorrectPin"));
+      m_Status.SetText(THEME->GetString(name_, "IncorrectPin"));
       RefreshDisplay();
       return;
     }
@@ -180,15 +180,15 @@ void ScreenNetworkPermission::HandleScreenMessage(const ScreenMessage SM) {
 }
 
 void ScreenNetworkPermission::RefreshDisplay() {
-  if (m_sprUnderlay.IsLoaded()) {
-    m_sprUnderlay->PlayCommand("PinEntry");
+  if (spr_underlay_.IsLoaded()) {
+    spr_underlay_->PlayCommand("PinEntry");
   }
   m_Pin.SetText(std::string(m_sPin.size(), '*'));
   for (int i = 0; i < 12; ++i) {
     std::string label = i < 9     ? std::to_string(i + 1)
-                        : i == 9  ? THEME->GetString(m_sName, "Back")
+                        : i == 9  ? THEME->GetString(name_, "Back")
                         : i == 10 ? "0"
-                                  : THEME->GetString(m_sName, "Done");
+                                  : THEME->GetString(name_, "Done");
     m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
     m_Keys[i].PlayCommand(i == m_iKey ? "GainFocus" : "LoseFocus");
   }
@@ -219,15 +219,15 @@ void ScreenNetworkPermission::Select() {
 }
 
 bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
-  if (IsTransitioning() || m_fLockInputSecs > 0 ||
-      input.type != IET_FIRST_PRESS) {
+  if (IsTransitioning() || lock_input_secs_ > 0 ||
+      input.type_ != IET_FIRST_PRESS) {
     return true;
   }
-  if (input.DeviceI == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+  if (input.device_i_ == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
     return MenuBack(input);
   }
   // Honor game mappings before optional direct keyboard entry.
-  switch (input.MenuI) {
+  switch (input.menu_i_) {
     case GAME_BUTTON_MENUUP:
       return MenuUp(input);
     case GAME_BUTTON_MENUDOWN:
@@ -249,8 +249,8 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
     default:
       break;
   }
-  if (m_State != State::Manage && input.DeviceI.device == DEVICE_KEYBOARD) {
-    const DeviceButton key = input.DeviceI.button;
+  if (m_State != State::Manage && input.device_i_.device_ == DEVICE_KEYBOARD) {
+    const DeviceButton key = input.device_i_.button_;
     int digit = -1;
     if (key >= KEY_C0 && key <= KEY_C9) {
       digit = key - KEY_C0;
