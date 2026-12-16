@@ -1,0 +1,304 @@
+#include "ScreenNetworkPermission.h"
+
+#include <algorithm>
+
+#include "ActorUtil.h"
+#include "InputEventPlus.h"
+#include "NetworkManager.h"
+#include "Preference.h"
+#include "PrefsManager.h"
+#include "RageInputDevice.h"
+#include "RageTimer.h"
+#include "RageUtil.h"
+#include "ScreenManager.h"
+#include "ThemeManager.h"
+#include "global.h"
+
+namespace {
+/* Do not expose the operator PIN through PREFSMAN:GetPreference. */
+class PinPreference : public Preference<std::string> {
+ public:
+  PinPreference()
+      : Preference<std::string>(
+            "OperatorPin", "", nullptr, PreferenceType::Immutable) {}
+  void PushValue(lua_State* L) const override { lua_pushnil(L); }
+};
+
+PinPreference operatorPin;
+int failedAttempts = 0;
+double nextAttempt = 0;
+constexpr int pinLength = 6;
+
+bool IsValid(const std::string& pin) {
+  return pin.size() == pinLength &&
+         pin.find_first_not_of("0123456789") == std::string::npos;
+}
+
+namespace OperatorPin {
+bool IsConfigured() { return !operatorPin.Get().empty(); }
+
+bool CanAttempt() { return RageTimer::GetTimeSinceStart() >= nextAttempt; }
+
+bool Check(const std::string& pin) {
+  if (!CanAttempt()) {
+    return false;
+  }
+  const bool matches = IsValid(pin) && pin == operatorPin.Get();
+  if (matches) {
+    failedAttempts = 0;
+    nextAttempt = 0;
+  } else {
+    failedAttempts = std::min(failedAttempts + 1, 5);
+    nextAttempt = RageTimer::GetTimeSinceStart() + (1 << failedAttempts);
+  }
+  return matches;
+}
+
+bool Set(const std::string& pin) {
+  if (!IsValid(pin)) {
+    return false;
+  }
+  operatorPin.Set(pin);
+  PREFSMAN->SavePrefsToDisk();
+  failedAttempts = 0;
+  nextAttempt = 0;
+  return true;
+}
+}  // namespace OperatorPin
+}  // namespace
+
+REGISTER_SCREEN_CLASS(ScreenNetworkPermission);
+
+void ScreenNetworkPermission::Init() {
+  ScreenWithMenuElements::Init();
+  const char* names[] = {"Title", "Status", "Pin"};
+  BitmapText* texts[] = {&m_Title, &m_Status, &m_Pin};
+  for (int i = 0; i < 3; ++i) {
+    texts[i]->LoadFromFont(THEME->GetPathF(name_, "answer"));
+    texts[i]->SetName(names[i]);
+    ActorUtil::LoadAllCommandsAndSetXY(*texts[i], name_);
+    texts[i]->PlayCommand("On");
+    AddChild(texts[i]);
+  }
+  m_Keypad.SetName("Keypad");
+  ActorUtil::LoadAllCommandsAndSetXY(m_Keypad, name_);
+  m_Keypad.PlayCommand("On");
+  AddChild(&m_Keypad);
+  const float spacingX = THEME->GetMetricF(name_, "KeySpacingX");
+  const float spacingY = THEME->GetMetricF(name_, "KeySpacingY");
+  for (int i = 0; i < 12; ++i) {
+    m_Keys[i].LoadFromFont(THEME->GetPathF(name_, "answer"));
+    m_Keys[i].SetName("Key");
+    ActorUtil::LoadAllCommands(m_Keys[i], name_);
+    m_Keys[i].PlayCommand("On");
+    m_Keys[i].SetXY((i % 3 - 1) * spacingX, (i / 3) * spacingY);
+    m_Keypad.AddChild(&m_Keys[i]);
+  }
+}
+
+void ScreenNetworkPermission::BeginScreen() {
+  SetVisible(true);
+  ScreenWithMenuElements::BeginScreen();
+  m_bAuthenticated = false;
+  ShowPin(OperatorPin::IsConfigured() ? State::EnterPin : State::CreatePin);
+}
+
+void ScreenNetworkPermission::EndScreen() {
+  m_bAuthenticated = false;
+  m_sPin.clear();
+  m_sNewPin.clear();
+  ScreenWithMenuElements::EndScreen();
+}
+
+void ScreenNetworkPermission::ShowPin(State state) {
+  m_State = state;
+  m_sPin.clear();
+  m_iKey = 0;
+  const char* question = state == State::EnterPin    ? "EnterPin"
+                         : state == State::CreatePin ? "CreatePin"
+                                                     : "ConfirmPin";
+  m_Title.SetText(THEME->GetString(name_, question));
+  m_Status.SetText(THEME->GetString(name_, "PinInstructions"));
+  RefreshDisplay();
+}
+
+void ScreenNetworkPermission::SubmitPin() {
+  if (m_sPin.size() != 6) {
+    m_Status.SetText(THEME->GetString(name_, "PinLength"));
+    return;
+  }
+  if (m_State == State::CreatePin) {
+    m_sNewPin = m_sPin;
+    ShowPin(State::ConfirmPin);
+    return;
+  }
+  if (m_State == State::ConfirmPin) {
+    if (m_sPin != m_sNewPin) {
+      m_sNewPin.clear();
+      ShowPin(State::CreatePin);
+      m_Status.SetText(THEME->GetString(name_, "PinMismatch"));
+      return;
+    }
+    if (!OperatorPin::Set(m_sPin)) {
+      m_Status.SetText(THEME->GetString(name_, "PinSaveFailed"));
+      return;
+    }
+  } else if (m_State == State::EnterPin) {
+    if (!OperatorPin::CanAttempt()) {
+      m_Status.SetText(THEME->GetString(name_, "TryAgain"));
+      return;
+    }
+    if (!OperatorPin::Check(m_sPin)) {
+      m_sPin.clear();
+      m_Status.SetText(THEME->GetString(name_, "IncorrectPin"));
+      RefreshDisplay();
+      return;
+    }
+  } else {
+    return;
+  }
+  m_sPin.clear();
+  m_sNewPin.clear();
+  m_bAuthenticated = true;
+  m_State = State::Manage;
+  SetVisible(false);
+  SCREENMAN->AddNewScreenToTop("ScreenOptionsNetworkPermissions");
+}
+
+void ScreenNetworkPermission::HandleScreenMessage(const ScreenMessage SM) {
+  if (SM == SM_ChangeOperatorPin && m_bAuthenticated) {
+    SetVisible(true);
+    ShowPin(State::CreatePin);
+    return;
+  }
+  if (SM == SM_CloseNetworkPermissions) {
+    m_bAuthenticated = false;
+    Cancel(SM_GoToPrevScreen);
+    return;
+  }
+  ScreenWithMenuElements::HandleScreenMessage(SM);
+}
+
+void ScreenNetworkPermission::RefreshDisplay() {
+  if (spr_underlay_.IsLoaded()) {
+    spr_underlay_->PlayCommand("PinEntry");
+  }
+  m_Pin.SetText(std::string(m_sPin.size(), '*'));
+  for (int i = 0; i < 12; ++i) {
+    std::string label = i < 9     ? std::to_string(i + 1)
+                        : i == 9  ? THEME->GetString(name_, "Back")
+                        : i == 10 ? "0"
+                                  : THEME->GetString(name_, "Done");
+    m_Keys[i].SetText(i == m_iKey ? "[" + label + "]" : label);
+    m_Keys[i].PlayCommand(i == m_iKey ? "GainFocus" : "LoseFocus");
+  }
+}
+
+void ScreenNetworkPermission::Move(int direction) {
+  m_iKey = (m_iKey + direction + 12) % 12;
+  RefreshDisplay();
+}
+
+void ScreenNetworkPermission::Select() {
+  if (m_iKey == 11) {
+    SubmitPin();
+    return;
+  }
+  if (m_iKey == 9) {
+    m_bAuthenticated = false;
+    Cancel(SM_GoToPrevScreen);
+    return;
+  }
+  if (m_sPin.size() < 6) {
+    m_sPin += m_iKey == 10 ? '0' : static_cast<char>('1' + m_iKey);
+    if (m_sPin.size() == 6) {
+      m_iKey = 11;
+    }
+  }
+  RefreshDisplay();
+}
+
+bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
+  if (IsTransitioning() || lock_input_secs_ > 0 ||
+      input.type_ != IET_FIRST_PRESS) {
+    return true;
+  }
+  if (input.device_i_ == DeviceInput(DEVICE_KEYBOARD, KEY_ESC)) {
+    return MenuBack(input);
+  }
+  // Honor game mappings before optional direct keyboard entry.
+  switch (input.menu_i_) {
+    case GAME_BUTTON_MENUUP:
+      return MenuUp(input);
+    case GAME_BUTTON_MENUDOWN:
+      return MenuDown(input);
+    case GAME_BUTTON_MENULEFT:
+      return MenuLeft(input);
+    case GAME_BUTTON_MENURIGHT:
+      return MenuRight(input);
+    case GAME_BUTTON_START:
+      return MenuStart(input);
+    case GAME_BUTTON_BACK:
+      return MenuBack(input);
+    case GAME_BUTTON_SELECT:
+      if (m_State != State::Manage && !m_sPin.empty()) {
+        m_sPin.pop_back();
+        RefreshDisplay();
+      }
+      return true;
+    default:
+      break;
+  }
+  if (m_State != State::Manage && input.device_i_.device_ == DEVICE_KEYBOARD) {
+    const DeviceButton key = input.device_i_.button_;
+    int digit = -1;
+    if (key >= KEY_C0 && key <= KEY_C9) {
+      digit = key - KEY_C0;
+    } else if (key >= KEY_KP_C0 && key <= KEY_KP_C9) {
+      digit = key - KEY_KP_C0;
+    }
+    if (digit >= 0 && m_sPin.size() < 6) {
+      m_sPin += static_cast<char>('0' + digit);
+      if (m_sPin.size() == 6) {
+        m_iKey = 11;
+      }
+    } else if (key == KEY_BACK && !m_sPin.empty()) {
+      m_sPin.pop_back();
+    }
+    RefreshDisplay();
+  }
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuUp(const InputEventPlus& input) {
+  Move(-3);
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuDown(const InputEventPlus& input) {
+  Move(3);
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuLeft(const InputEventPlus& input) {
+  Move(-1);
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuRight(const InputEventPlus& input) {
+  Move(1);
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuStart(const InputEventPlus& input) {
+  Select();
+  return true;
+}
+
+bool ScreenNetworkPermission::MenuBack(const InputEventPlus& input) {
+  m_bAuthenticated = false;
+  m_sPin.clear();
+  m_sNewPin.clear();
+  Cancel(SM_GoToPrevScreen);
+  return true;
+}

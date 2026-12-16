@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <queue>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -86,6 +87,8 @@ struct HttpRequestArgs {
   std::function<bool(int current, int total)> on_progress_;
   std::function<void(const ix::HttpResponsePtr& response)> on_response_;
   std::function<void(const std::string& errorMessage)> on_file_error_;
+  /* Called when host permission is denied, including disabled networking. */
+  std::function<void()> onBlocked;
 };
 
 class HttpRequestFuture {
@@ -110,6 +113,7 @@ struct WebSocketArgs {
   bool enable_deflate_ = true;
   std::function<void(const ix::WebSocketMessage& response)> on_message_;
   std::function<void()> on_close_;
+  std::function<void()> onBlocked;
 };
 
 class WebSocketHandle {
@@ -123,6 +127,7 @@ class WebSocketHandle {
 
   ix::WebSocket web_socket_;
   std::function<void()> on_close_;
+  std::atomic<bool> closed{false};
 };
 
 typedef std::shared_ptr<WebSocketHandle> WebSocketHandlePtr;
@@ -192,6 +197,8 @@ class NetworkManager {
   ~NetworkManager();
 
   bool IsUrlAllowed(const std::string& url);
+  /* Add a host to the operator's review list without granting access. */
+  bool RegisterHost(const std::string& host);
   HttpRequestFuturePtr HttpRequest(const HttpRequestArgs& args);
   WebSocketHandlePtr WebSocket(const WebSocketArgs& args);
   void CloseAllWebSockets();
@@ -205,6 +212,22 @@ class NetworkManager {
   void PushSelf(lua_State* L);
 
  private:
+  friend class ScreenNetworkPermission;
+  friend class ScreenOptionsNetworkPermissions;
+
+  void RequestPermission(
+      const std::string& url, std::function<void(bool)> onDecision,
+      std::function<bool()> isCancelled);
+  static bool HostMatchesRule(
+      const std::string& host, const std::string& allowedHost);
+  void GrantPermission(const std::string& host, bool remember);
+  void RevokePermission(const std::string& host);
+
+  /* Only hostnames are retained; blocked requests finish immediately. */
+  std::set<std::string> blockedHosts;
+  std::set<std::string> registeredHosts;
+  std::set<std::string> sessionAllowedHosts;
+
   void RunWebSocketWorker();
   void StopWorkers();
 

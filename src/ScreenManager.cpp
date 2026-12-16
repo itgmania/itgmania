@@ -523,6 +523,11 @@ void ScreenManager::Draw() {
 }
 
 void ScreenManager::Input(const InputEventPlus& input) {
+  if (delayed_screen_.empty() && !g_ScreenStack.empty() &&
+      !g_ScreenStack.back().screen_->AllowOverlayInput()) {
+    g_ScreenStack.back().screen_->Input(input);
+    return;
+  }
   //	LOG->Trace( "ScreenManager::Input( %d-%d, %d-%d, %d-%d, %d-%d )",
   //		DeviceI.device, DeviceI.button, GameI.controller, GameI.button,
   // MenuI.player, MenuI.button, StyleI.player, StyleI.col );

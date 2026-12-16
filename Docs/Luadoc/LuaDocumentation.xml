@@ -3725,13 +3725,20 @@ end
 <Class name='NetworkManager'>
 	<Description>
 		This singleton is accessible to Lua via <code>NETWORK</code>.<br />
-		By default, access to the network is disabled for all target hosts. It can be enabled by setting <code>HttpEnabled=1</code> in the preferences. Individual hosts have to be added to <code>HttpAllowHosts</code> as a comma separated list to allow access.
+		Network access requires <code>HttpEnabled=1</code> in the preferences. Hosts listed in <code>HttpAllowHosts</code> are allowed without prompting.<br />
+		Requests to other hosts are blocked without displaying a prompt. Up to 64 blocked hostnames are retained for review in the operator menu's Network Permissions screen. The operator can allow an exact host for the session or add it to <code>HttpAllowHosts</code> after entering the operator PIN. Approval does not retry a blocked request.<br />
+		Setting <code>HttpEnabled=0</code> blocks requests without prompting. These preferences cannot be changed through Lua. Redirects continue to follow automatically without a separate permission check.
 	</Description>
 	<Function name='IsUrlAllowed' return='bool' arguments='string url' since='ITGmania 0.5.1'>
-		Returns true if access to <code>url</code> is allowed.
+		Returns true if access to <code>url</code> is allowed by the preferences or a session permission. Does not display a permission prompt.
+	</Function>
+	<Function name='RegisterHost' return='bool' arguments='string host'>
+		Adds a hostname or IP address to the Network Permissions list for operator review. Does not connect or grant permission.<br />
+		Returns false for invalid hosts. Pass a bare host without a scheme, port, path, or wildcard.
 	</Function>
 	<Function name='HttpRequest' return='HttpRequestFuture' arguments='table params' since='ITGmania 0.5.1'>
 		Performs an HTTP request.<br />
+		Returns a future. Requests to unapproved hosts call <code>onResponse</code> with <code>HttpErrorCode_Blocked</code>. After an operator approves the host, the caller must make a new request.<br />
 		Usage example:
 <pre><code>
 NETWORK:HttpRequest{
@@ -3783,6 +3790,7 @@ NETWORK:HttpRequest{
 	</Function>
 	<Function name='WebSocket' return='WebSocketHandle' arguments='table params' since='ITGmania 0.5.1'>
 		Open a WebSocket connection.<br />
+		Returns a handle. Connections to unapproved hosts call <code>onMessage</code> with an error. After an operator approves the host, the caller must make a new connection.<br />
 		Usage example:
 <pre><code>
 NETWORK:WebSocket{
