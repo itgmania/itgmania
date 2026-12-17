@@ -10,6 +10,11 @@ include(CMakeProject-vorbisfile.cmake)
 include(CMakeProject-pcre.cmake)
 include(CMakeProject-tomcrypt.cmake)
 include(CMakeProject-tommath.cmake)
+
+if(WIN32 AND SM_WIN32_ARCH STREQUAL "arm64")
+  target_compile_definitions(tomcrypt PUBLIC ENDIAN_LITTLE ENDIAN_64BITS)
+endif()
+
 include(CMakeProject-stb_image.cmake)
 include(CMakeProject-stb_image_write.cmake)
 include(CMakeProject-ixwebsocket.cmake)
