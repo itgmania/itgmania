@@ -39,6 +39,7 @@ HDC GetHDC();
 void Update();
 
 HWND GetHwnd();
+bool ConsumeDeviceChangeNotification();
 };  // namespace GraphicsWindow
 
 #endif

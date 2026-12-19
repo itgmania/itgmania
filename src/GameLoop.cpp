@@ -11,7 +11,9 @@
 #include "LuaManager.h"
 #include "MemoryCardManager.h"
 #include "NetworkManager.h"
+#if !defined(_WIN32)
 #include "PeriodicCaller.h"
+#endif
 #include "Preference.h"
 #include "PrefsManager.h"
 #include "RageDisplay.h"
@@ -299,7 +301,11 @@ void GameLoop::RunGameLoop() {
 
     UpdateAllButDraw();
 
+#if defined(_WIN32)
+    CheckInputDevices();
+#else
     CallEveryNFrames(500, CheckInputDevices);
+#endif
 
     SCREENMAN->Draw();
   }
