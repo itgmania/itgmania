@@ -1,75 +1,17 @@
-#include "ScreenNetworkPermission.h"
-
-#include <algorithm>
+#include "ScreenOperatorPin.h"
 
 #include "ActorUtil.h"
 #include "InputEventPlus.h"
-#include "NetworkManager.h"
-#include "Preference.h"
-#include "PrefsManager.h"
+#include "OperatorPin.h"
 #include "RageInputDevice.h"
-#include "RageTimer.h"
 #include "RageUtil.h"
 #include "ScreenManager.h"
 #include "ThemeManager.h"
 #include "global.h"
 
-namespace {
-/* Do not expose the operator PIN through PREFSMAN:GetPreference. */
-class PinPreference : public Preference<std::string> {
- public:
-  PinPreference()
-      : Preference<std::string>(
-            "OperatorPin", "", nullptr, PreferenceType::Immutable) {}
-  void PushValue(lua_State* L) const override { lua_pushnil(L); }
-};
+REGISTER_SCREEN_CLASS(ScreenOperatorPin);
 
-PinPreference operatorPin;
-int failedAttempts = 0;
-double nextAttempt = 0;
-constexpr int pinLength = 6;
-
-bool IsValid(const std::string& pin) {
-  return pin.size() == pinLength &&
-         pin.find_first_not_of("0123456789") == std::string::npos;
-}
-
-namespace OperatorPin {
-bool IsConfigured() { return !operatorPin.Get().empty(); }
-
-bool CanAttempt() { return RageTimer::GetTimeSinceStart() >= nextAttempt; }
-
-bool Check(const std::string& pin) {
-  if (!CanAttempt()) {
-    return false;
-  }
-  const bool matches = IsValid(pin) && pin == operatorPin.Get();
-  if (matches) {
-    failedAttempts = 0;
-    nextAttempt = 0;
-  } else {
-    failedAttempts = std::min(failedAttempts + 1, 5);
-    nextAttempt = RageTimer::GetTimeSinceStart() + (1 << failedAttempts);
-  }
-  return matches;
-}
-
-bool Set(const std::string& pin) {
-  if (!IsValid(pin)) {
-    return false;
-  }
-  operatorPin.Set(pin);
-  PREFSMAN->SavePrefsToDisk();
-  failedAttempts = 0;
-  nextAttempt = 0;
-  return true;
-}
-}  // namespace OperatorPin
-}  // namespace
-
-REGISTER_SCREEN_CLASS(ScreenNetworkPermission);
-
-void ScreenNetworkPermission::Init() {
+void ScreenOperatorPin::Init() {
   ScreenWithMenuElements::Init();
   const char* names[] = {"Title", "Status", "Pin"};
   BitmapText* texts[] = {&m_Title, &m_Status, &m_Pin};
@@ -96,21 +38,28 @@ void ScreenNetworkPermission::Init() {
   }
 }
 
-void ScreenNetworkPermission::BeginScreen() {
+void ScreenOperatorPin::BeginScreen() {
+  m_bAuthenticated = false;
   SetVisible(true);
   ScreenWithMenuElements::BeginScreen();
-  m_bAuthenticated = false;
-  ShowPin(OperatorPin::IsConfigured() ? State::EnterPin : State::CreatePin);
+  const bool changePin = THEME->GetMetricB(name_, "ChangePin");
+  if (changePin && !SCREENMAN->IsOperatorAuthorized(this)) {
+    Cancel(SM_GoToPrevScreen);
+    return;
+  }
+  ShowPin(
+      changePin || !OperatorPin::IsConfigured() ? State::CreatePin
+                                                : State::EnterPin);
 }
 
-void ScreenNetworkPermission::EndScreen() {
+void ScreenOperatorPin::EndScreen() {
   m_bAuthenticated = false;
   m_sPin.clear();
   m_sNewPin.clear();
   ScreenWithMenuElements::EndScreen();
 }
 
-void ScreenNetworkPermission::ShowPin(State state) {
+void ScreenOperatorPin::ShowPin(State state) {
   m_State = state;
   m_sPin.clear();
   m_iKey = 0;
@@ -122,7 +71,7 @@ void ScreenNetworkPermission::ShowPin(State state) {
   RefreshDisplay();
 }
 
-void ScreenNetworkPermission::SubmitPin() {
+void ScreenOperatorPin::SubmitPin() {
   if (m_sPin.size() != 6) {
     m_Status.SetText(THEME->GetString(name_, "PinLength"));
     return;
@@ -160,26 +109,27 @@ void ScreenNetworkPermission::SubmitPin() {
   m_sPin.clear();
   m_sNewPin.clear();
   m_bAuthenticated = true;
-  m_State = State::Manage;
-  SetVisible(false);
-  SCREENMAN->AddNewScreenToTop("ScreenOptionsNetworkPermissions");
+  m_State = State::Complete;
+  StartTransitioningScreen(SM_GoToNextScreen);
 }
 
-void ScreenNetworkPermission::HandleScreenMessage(const ScreenMessage SM) {
-  if (SM == SM_ChangeOperatorPin && m_bAuthenticated) {
-    SetVisible(true);
-    ShowPin(State::CreatePin);
-    return;
-  }
-  if (SM == SM_CloseNetworkPermissions) {
-    m_bAuthenticated = false;
-    Cancel(SM_GoToPrevScreen);
+void ScreenOperatorPin::HandleScreenMessage(const ScreenMessage SM) {
+  if (SM == SM_GoToNextScreen || SM == SM_GoToPrevScreen) {
+    if (SCREENMAN->operator_pin_screen_.empty()) {
+      /* A PIN-change screen is already protected by ScreenManager. */
+      if (SM == SM_GoToNextScreen && !m_bAuthenticated) {
+        return;
+      }
+      ScreenWithMenuElements::HandleScreenMessage(SM);
+    } else {
+      SCREENMAN->FinishOperatorPin(this, SM == SM_GoToNextScreen);
+    }
     return;
   }
   ScreenWithMenuElements::HandleScreenMessage(SM);
 }
 
-void ScreenNetworkPermission::RefreshDisplay() {
+void ScreenOperatorPin::RefreshDisplay() {
   if (spr_underlay_.IsLoaded()) {
     spr_underlay_->PlayCommand("PinEntry");
   }
@@ -194,12 +144,12 @@ void ScreenNetworkPermission::RefreshDisplay() {
   }
 }
 
-void ScreenNetworkPermission::Move(int direction) {
+void ScreenOperatorPin::Move(int direction) {
   m_iKey = (m_iKey + direction + 12) % 12;
   RefreshDisplay();
 }
 
-void ScreenNetworkPermission::Select() {
+void ScreenOperatorPin::Select() {
   if (m_iKey == 11) {
     SubmitPin();
     return;
@@ -218,7 +168,7 @@ void ScreenNetworkPermission::Select() {
   RefreshDisplay();
 }
 
-bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
+bool ScreenOperatorPin::Input(const InputEventPlus& input) {
   if (IsTransitioning() || lock_input_secs_ > 0 ||
       input.type_ != IET_FIRST_PRESS) {
     return true;
@@ -241,7 +191,7 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
     case GAME_BUTTON_BACK:
       return MenuBack(input);
     case GAME_BUTTON_SELECT:
-      if (m_State != State::Manage && !m_sPin.empty()) {
+      if (m_State != State::Complete && !m_sPin.empty()) {
         m_sPin.pop_back();
         RefreshDisplay();
       }
@@ -249,7 +199,8 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
     default:
       break;
   }
-  if (m_State != State::Manage && input.device_i_.device_ == DEVICE_KEYBOARD) {
+  if (m_State != State::Complete &&
+      input.device_i_.device_ == DEVICE_KEYBOARD) {
     const DeviceButton key = input.device_i_.button_;
     int digit = -1;
     if (key >= KEY_C0 && key <= KEY_C9) {
@@ -270,32 +221,32 @@ bool ScreenNetworkPermission::Input(const InputEventPlus& input) {
   return true;
 }
 
-bool ScreenNetworkPermission::MenuUp(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuUp(const InputEventPlus& input) {
   Move(-3);
   return true;
 }
 
-bool ScreenNetworkPermission::MenuDown(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuDown(const InputEventPlus& input) {
   Move(3);
   return true;
 }
 
-bool ScreenNetworkPermission::MenuLeft(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuLeft(const InputEventPlus& input) {
   Move(-1);
   return true;
 }
 
-bool ScreenNetworkPermission::MenuRight(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuRight(const InputEventPlus& input) {
   Move(1);
   return true;
 }
 
-bool ScreenNetworkPermission::MenuStart(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuStart(const InputEventPlus& input) {
   Select();
   return true;
 }
 
-bool ScreenNetworkPermission::MenuBack(const InputEventPlus& input) {
+bool ScreenOperatorPin::MenuBack(const InputEventPlus& input) {
   m_bAuthenticated = false;
   m_sPin.clear();
   m_sNewPin.clear();

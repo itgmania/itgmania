@@ -6,8 +6,6 @@
 
 #include "ScreenOptions.h"
 
-class ScreenNetworkPermission;
-
 /* Uses the normal options rows and prompt for operator host approvals. */
 class ScreenOptionsNetworkPermissions : public ScreenOptions {
  public:
@@ -27,12 +25,9 @@ class ScreenOptionsNetworkPermissions : public ScreenOptions {
 
  private:
   void LoadHosts(bool restart = false);
-  bool IsAuthenticated() const;
-  ScreenNetworkPermission* m_pPermissionScreen = nullptr;
   std::vector<std::string> m_vHosts;
   std::string m_sSelectedHost;
   bool m_bHostMenuOpen = false;
-  bool m_bChangePin = false;
 };
 
 #endif

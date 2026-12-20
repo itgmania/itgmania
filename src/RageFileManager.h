@@ -76,15 +76,20 @@ class RageFileManager {
   // path protection
   void ProtectPath(const std::string& path);
   bool IsPathProtected(const std::string& path);
+  /* Restrict a directory and its contents from normal file access. */
+  void RestrictPath(const std::string& path);
+  bool IsPathRestricted(const std::string& path);
 
   // Lua
   void PushSelf(lua_State* L);
 
  private:
+  friend class OperatorPin;
   RageFileBasic* OpenForReading(const std::string& path, int mode, int& error);
   RageFileBasic* OpenForWriting(const std::string& path, int mode, int& error);
 
   std::unordered_set<std::string> protected_paths_;
+  std::unordered_set<std::string> restricted_paths_;
 };
 
 extern RageFileManager* FILEMAN;

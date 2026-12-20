@@ -212,7 +212,6 @@ class NetworkManager {
   void PushSelf(lua_State* L);
 
  private:
-  friend class ScreenNetworkPermission;
   friend class ScreenOptionsNetworkPermissions;
 
   void RequestPermission(

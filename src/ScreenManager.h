@@ -9,6 +9,7 @@
 
 class Actor;
 class Screen;
+class ScreenOperatorPin;
 struct lua_State;
 class InputEventPlus;
 /** @brief Manager/container for Screens. */
@@ -42,6 +43,9 @@ class ScreenManager {
   bool AllowOperatorMenuButton() const;
 
   bool IsScreenNameValid(const std::string& name) const;
+  /* True only for a screen entered after the engine accepted the operator PIN.
+   */
+  bool IsOperatorAuthorized(const Screen* screen) const;
 
   // System messages
   void SystemMessage(const std::string& message);
@@ -77,6 +81,21 @@ class ScreenManager {
   void ZeroNextUpdate();
 
  private:
+  friend class ScreenOperatorPin;
+  bool RequiresOperatorPin(const std::string& screen_name) const;
+  void RequestOperatorPin(
+      const std::string& screen_name, bool stacked, ScreenMessage send_on_pop);
+  void FinishOperatorPin(ScreenOperatorPin* screen, bool accepted);
+  void PrepareScreenInternal(const std::string& screen_name);
+
+  std::string operator_pin_screen_;
+  std::string operator_pin_previous_screen_;
+  std::string operator_authorized_screen_;
+  ScreenMessage operator_pin_send_on_pop_ = SM_None;
+  bool operator_pin_stacked_ = false;
+  bool operator_pin_previous_authorized_ = false;
+  bool operator_pin_finished_ = false;
+  bool operator_pin_accepted_ = false;
   // Screen loads, removals, and concurrent prepares are delayed until the next
   // update.
   std::string delayed_screen_;
@@ -93,7 +112,8 @@ class ScreenManager {
 
   Screen* MakeNewScreen(const std::string& name);
   void LoadDelayedScreen();
-  bool ActivatePreparedScreenAndBackground(const std::string& screen_name);
+  bool ActivatePreparedScreenAndBackground(
+      const std::string& screen_name, bool operator_authorized = false);
   ScreenMessage PopTopScreenInternal(bool send_lose_focus = true);
 
   // Keep these sounds always loaded, because they could be

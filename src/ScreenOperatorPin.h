@@ -1,16 +1,13 @@
-#ifndef SCREEN_NETWORK_PERMISSION_H
-#define SCREEN_NETWORK_PERMISSION_H
+#ifndef SCREEN_OPERATOR_PIN_H
+#define SCREEN_OPERATOR_PIN_H
 
 #include <string>
 
 #include "BitmapText.h"
 #include "ScreenWithMenuElements.h"
 
-AutoScreenMessage(SM_ChangeOperatorPin);
-AutoScreenMessage(SM_CloseNetworkPermissions);
-
-/* Operator-only host management. Authentication lasts for this screen visit. */
-class ScreenNetworkPermission : public ScreenWithMenuElements {
+/* Engine-owned PIN entry for protected screens and PIN changes. */
+class ScreenOperatorPin : public ScreenWithMenuElements {
  public:
   void Init() override;
   void BeginScreen() override;
@@ -29,8 +26,8 @@ class ScreenNetworkPermission : public ScreenWithMenuElements {
   bool MenuBack(const InputEventPlus& input) override;
 
  private:
-  friend class ScreenOptionsNetworkPermissions;
-  enum class State { EnterPin, CreatePin, ConfirmPin, Manage };
+  friend class ScreenManager;
+  enum class State { EnterPin, CreatePin, ConfirmPin, Complete };
   void ShowPin(State state);
   void SubmitPin();
   void RefreshDisplay();

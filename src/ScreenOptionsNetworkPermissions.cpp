@@ -10,7 +10,6 @@
 #include "RageInputDevice.h"
 #include "RageUtil.h"
 #include "ScreenManager.h"
-#include "ScreenNetworkPermission.h"
 #include "ScreenPrompt.h"
 #include "ThemeManager.h"
 #include "global.h"
@@ -26,7 +25,7 @@ class ScreenNetworkHostAction : public ScreenPrompt {
     const char* labels[] = {"AllowSession", "AlwaysAllow", "Revoke"};
     for (int i = 0; i < NUM_PromptAnswer; ++i) {
       text_answer_[i].SetText(
-          THEME->GetString("ScreenNetworkPermission", labels[i]));
+          THEME->GetString("ScreenOptionsNetworkPermissions", labels[i]));
     }
   }
   bool AllowCallbackInput() override { return false; }
@@ -72,13 +71,8 @@ void ScreenOptionsNetworkPermissions::Init() {
   SetInputMode(INPUTMODE_SHARE_CURSOR);
 }
 
-bool ScreenOptionsNetworkPermissions::IsAuthenticated() const {
-  return m_pPermissionScreen != nullptr &&
-         m_pPermissionScreen->m_bAuthenticated;
-}
-
 bool ScreenOptionsNetworkPermissions::Input(const InputEventPlus& input) {
-  if (!IsAuthenticated()) {
+  if (!SCREENMAN->IsOperatorAuthorized(this)) {
     return true;
   }
   if (input.type_ == IET_FIRST_PRESS &&
@@ -89,19 +83,10 @@ bool ScreenOptionsNetworkPermissions::Input(const InputEventPlus& input) {
 }
 
 void ScreenOptionsNetworkPermissions::BeginScreen() {
-  Screen* previous = nullptr;
-  for (int i = 0; Screen* screen = SCREENMAN->GetScreen(i); ++i) {
-    if (screen == this) {
-      m_pPermissionScreen = dynamic_cast<ScreenNetworkPermission*>(previous);
-      break;
-    }
-    previous = screen;
-  }
-  if (!IsAuthenticated()) {
+  if (!SCREENMAN->IsOperatorAuthorized(this)) {
     PostScreenMessage(SM_GoToPrevScreen, 0);
     return;
   }
-  m_bChangePin = false;
   m_bHostMenuOpen = false;
   LoadHosts();
   ScreenOptions::BeginScreen();
@@ -147,7 +132,8 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
                          : allowedSession ? "AllowedSession"
                                           : "Blocked";
     row.choices_.clear();
-    row.choices_.push_back(THEME->GetString("ScreenNetworkPermission", status));
+    row.choices_.push_back(
+        THEME->GetString("ScreenOptionsNetworkPermissions", status));
     handlers.push_back(handler);
   }
   const char* actions[] = {"ChangePin", "ClearBlocked", "Back"};
@@ -158,7 +144,7 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
     row.layout_type_ = LAYOUT_SHOW_ALL_IN_ROW;
     row.allow_theme_title_ = false;
     row.allow_theme_items_ = false;
-    row.name_ = THEME->GetString("ScreenNetworkPermission", action);
+    row.name_ = THEME->GetString("ScreenOptionsNetworkPermissions", action);
     row.explanation_name_ = "Network Permissions";
     row.choices_.clear();
     row.choices_.push_back("");
@@ -177,7 +163,8 @@ void ScreenOptionsNetworkPermissions::LoadHosts(bool restart) {
 
 void ScreenOptionsNetworkPermissions::ProcessMenuStart(
     const InputEventPlus& input) {
-  if (IsTransitioning() || !IsAuthenticated() || m_bHostMenuOpen) {
+  if (IsTransitioning() || !SCREENMAN->IsOperatorAuthorized(this) ||
+      m_bHostMenuOpen) {
     return;
   }
   const int row = current_row_[GAMESTATE->GetMasterPlayerNumber()];
@@ -192,8 +179,7 @@ void ScreenOptionsNetworkPermissions::ProcessMenuStart(
     m_bHostMenuOpen = true;
     SCREENMAN->AddNewScreenToTop("ScreenNetworkHostAction");
   } else if (row == hosts) {
-    m_bChangePin = true;
-    Cancel(SM_GoToPrevScreen);
+    SCREENMAN->AddNewScreenToTop("ScreenChangeOperatorPin");
   } else if (row == hosts + 1) {
     NETWORK->blockedHosts.clear();
     LoadHosts(true);
@@ -207,15 +193,14 @@ void ScreenOptionsNetworkPermissions::HandleScreenMessage(
     const ScreenMessage SM) {
   if (SM == SM_GoToPrevScreen || SM == SM_GoToNextScreen) {
     if (SCREENMAN->IsStackedScreen(this)) {
-      SCREENMAN->PopTopScreen(
-          m_bChangePin ? SM_ChangeOperatorPin : SM_CloseNetworkPermissions);
+      SCREENMAN->PopTopScreen(SM_None);
     } else {
       SCREENMAN->SetNewScreen("ScreenOptionsService");
     }
     return;
   }
   if (SM == SM_BackFromNetworkHostActions) {
-    if (!IsAuthenticated() || !m_bHostMenuOpen ||
+    if (!SCREENMAN->IsOperatorAuthorized(this) || !m_bHostMenuOpen ||
         SCREENMAN->GetTopScreen() != this) {
       return;
     }
