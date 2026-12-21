@@ -4,14 +4,20 @@
 
 #include "GameConstantsAndTypes.h"
 #include "GameState.h"
+#include "LuaManager.h"
 #include "NoteData.h"
 #include "NoteDataUtil.h"
 #include "NoteTypes.h"
 
 namespace {
 void CalculateColumnCuesOnePlayer(
-    const NoteData& in, TimingData* timing, std::vector<ColumnCue>& out,
+    const NoteData& in, const TimingData* timing, std::vector<ColumnCue>& out,
     float min_duration) {
+  out.clear();
+  if (timing == nullptr) {
+    return;
+  }
+
   NoteData::all_tracks_const_iterator curr_note =
       in.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
   int curr_row = -1;
@@ -47,8 +53,7 @@ void CalculateColumnCuesOnePlayer(
   }
 
   float previous_cue_time = 0;
-  out.clear();
-  for (ColumnCue column_cue : all_column_cues) {
+  for (const ColumnCue& column_cue : all_column_cues) {
     float duration = column_cue.start_time_ - previous_cue_time;
     if (duration > min_duration || previous_cue_time == 0) {
       out.emplace_back(previous_cue_time, duration, column_cue.columns_);
@@ -57,6 +62,12 @@ void CalculateColumnCuesOnePlayer(
   }
 }
 }  // namespace
+
+void ColumnCue::CalculateColumnCues(
+    const NoteData& in, const TimingData* timing, std::vector<ColumnCue>& out,
+    float min_duration) {
+  CalculateColumnCuesOnePlayer(in, timing, out, min_duration);
+}
 
 void ColumnCue::CalculateColumnCues(
     const NoteData& in, TimingData* timing, std::vector<ColumnCue>& out,
@@ -68,5 +79,40 @@ void ColumnCue::CalculateColumnCues(
         split_note_data[pn], timing, out, min_duration);
   } else {
     CalculateColumnCuesOnePlayer(in, timing, out, min_duration);
+  }
+}
+
+void ColumnCue::PushColumnCuesToLua(
+    lua_State* L, const std::vector<ColumnCue>& cues) {
+  lua_createtable(L, cues.size(), 0);
+
+  for (unsigned i = 0; i < cues.size(); i++) {
+    lua_newtable(L);
+    lua_pushstring(L, "startTime");
+    lua_pushnumber(L, cues[i].start_time_);
+    lua_settable(L, -3);
+
+    lua_pushstring(L, "duration");
+    lua_pushnumber(L, cues[i].duration_);
+    lua_settable(L, -3);
+
+    lua_pushstring(L, "columns");
+    lua_createtable(L, cues[i].columns_.size(), 0);
+
+    for (unsigned c = 0; c < cues[i].columns_.size(); c++) {
+      lua_newtable(L);
+      lua_pushstring(L, "colNum");
+      lua_pushinteger(L, cues[i].columns_[c].col_num_);
+      lua_settable(L, -3);
+
+      lua_pushstring(L, "noteType");
+      lua_pushinteger(L, cues[i].columns_[c].note_type_);
+      lua_settable(L, -3);
+
+      lua_rawseti(L, -2, c + 1);
+    }
+
+    lua_settable(L, -3);
+    lua_rawseti(L, -2, i + 1);
   }
 }

@@ -623,6 +623,7 @@ if(WITH_CLUB_FANTASTIC)
 endif()
 
 add_executable(itgmania_unit_tests
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_column_cues.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_high_score.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_main.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_msd.cpp"

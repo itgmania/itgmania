@@ -8,6 +8,7 @@
 #include "ActorFrame.h"
 #include "AttackDisplay.h"
 #include "AutoActor.h"
+#include "ColumnCues.h"
 #include "GameConstantsAndTypes.h"
 #include "HoldJudgment.h"
 #include "NoteData.h"
@@ -112,6 +113,7 @@ class Player : public ActorFrame {
   static float GetMaxStepDistanceSeconds();
   static float GetWindowSeconds(TimingWindow tw);
   const NoteData& GetNoteData() const { return note_data_; }
+  std::vector<ColumnCue> GetColumnCues(float min_duration) const;
   bool HasVisibleParts() const { return note_field_ != nullptr; }
 
   void SetActorWithJudgmentPosition(Actor* actor) {
