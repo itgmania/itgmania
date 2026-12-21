@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include "GameConstantsAndTypes.h"
 #include "NoteData.h"
 #include "NoteDataUtil.h"
 #include "NoteTypes.h"
@@ -116,6 +117,88 @@ TEST(NoteDataTest, BulkRemovalsAndRangeTransforms) {
   EXPECT_TRUE(ak_only.IsTrackEmpty(1));
   EXPECT_FALSE(ak_only.IsTrackEmpty(2));
   EXPECT_TRUE(ak_only.IsTrackEmpty(3));
+}
+
+TEST(NoteDataTest, AllTracksIteratorSurvivesTurnMirrorAndCopy) {
+  NoteData nd;
+  nd.SetNumTracks(4);
+
+  // Give tracks very different note counts so mirror forces vector reallocation
+  // when CopyAll() runs (matching course attacks like Energizer in Driven).
+  for (int i = 0; i < 64; ++i) {
+    nd.SetTapNote(0, i * 12, TAP_ORIGINAL_TAP);
+  }
+  nd.AddHoldNote(3, 0, 48, TAP_ORIGINAL_HOLD_HEAD);
+
+  // Also test copy-construction: a temporary copy must not steal or receive
+  // parent ATIs.
+  NoteData::all_tracks_iterator iter =
+      nd.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
+  NoteData::all_tracks_const_iterator citer =
+      static_cast<const NoteData&>(nd).GetTapNoteRangeAllTracks(
+          0, MAX_NOTE_ROW);
+
+  {
+    NoteData temp_copy(nd);
+    temp_copy.ClearAll();
+    temp_copy.RevalidateATIs(std::vector<int>(), false);
+  }
+
+  // Mirror swaps tracks 0 <-> 3 and 1 <-> 2 via CopyAll() + RevalidateATIs().
+  NoteDataUtil::Turn(nd, StepsType_dance_single, NoteDataUtil::mirror);
+
+  int tap_count_track3 = 0;
+  int hold_count_track0 = 0;
+  for (; !iter.IsAtEnd(); ++iter) {
+    const TapNote& tn = *iter;
+    if (iter.Track() == 3) {
+      EXPECT_EQ(tn.type_, TapNoteType_Tap);
+      ++tap_count_track3;
+    } else if (iter.Track() == 0) {
+      EXPECT_EQ(tn.type_, TapNoteType_HoldHead);
+      ++hold_count_track0;
+    } else {
+      ADD_FAILURE() << "Unexpected track " << iter.Track();
+    }
+  }
+  EXPECT_EQ(tap_count_track3, 64);
+  EXPECT_EQ(hold_count_track0, 1);
+
+  int const_total = 0;
+  for (; !citer.IsAtEnd(); ++citer) {
+    EXPECT_TRUE(
+        citer->type_ == TapNoteType_Tap ||
+        citer->type_ == TapNoteType_HoldHead);
+    ++const_total;
+  }
+  EXPECT_EQ(const_total, 65);
+}
+
+TEST(NoteDataTest, AllTracksIteratorSurvivesSwapBackwardsAndScaleRegion) {
+  NoteData nd;
+  nd.SetNumTracks(4);
+  for (int i = 0; i < 32; ++i) {
+    nd.SetTapNote(0, i * 24, TAP_ORIGINAL_TAP);
+  }
+  nd.SetTapNote(2, 0, TAP_ORIGINAL_TAP);
+
+  NoteData::all_tracks_iterator iter =
+      nd.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
+
+  // Backwards() uses NoteData::swap() + RevalidateATIs().
+  NoteDataUtil::Backwards(nd);
+  ASSERT_FALSE(iter.IsAtEnd());
+  EXPECT_EQ(iter->type_, TapNoteType_Tap);
+
+  // ScaleRegion() also uses NoteData::swap() + RevalidateATIs().
+  NoteDataUtil::ScaleRegion(nd, 2.0f, 0, 32 * 24);
+  int count = 0;
+  for (; !iter.IsAtEnd(); ++iter) {
+    EXPECT_EQ(iter->type_, TapNoteType_Tap);
+    ++count;
+  }
+  EXPECT_GT(count, 0);
+  EXPECT_EQ(count, nd.GetNumTapNotesNoTiming());
 }
 
 }  // namespace

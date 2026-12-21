@@ -41,6 +41,24 @@ class NoteData {
   typedef TrackMap::const_iterator const_iterator;
 
   NoteData() : tap_notes_() {}
+  // Active all_tracks_iterators are bound to a specific NoteData instance's
+  // address (note_data_), so copy/move/swap must only transfer tap_notes_ and
+  // never copy, overwrite, or swap atis_/const_atis_.
+  NoteData(const NoteData& other) : tap_notes_(other.tap_notes_) {}
+  NoteData(NoteData&& other) noexcept
+      : tap_notes_(std::move(other.tap_notes_)) {}
+  NoteData& operator=(const NoteData& other) {
+    if (this != &other) {
+      tap_notes_ = other.tap_notes_;
+    }
+    return *this;
+  }
+  NoteData& operator=(NoteData&& other) noexcept {
+    if (this != &other) {
+      tap_notes_ = std::move(other.tap_notes_);
+    }
+    return *this;
+  }
 
   iterator begin(int track) { return tap_notes_[track].begin(); }
   const_iterator begin(int track) const { return tap_notes_[track].begin(); }
@@ -50,11 +68,7 @@ class NoteData {
   const_iterator lower_bound(int track, int row) const;
   iterator upper_bound(int track, int row);
   const_iterator upper_bound(int track, int row) const;
-  void swap(NoteData& nd) {
-    tap_notes_.swap(nd.tap_notes_);
-    atis_.swap(nd.atis_);
-    const_atis_.swap(nd.const_atis_);
-  }
+  void swap(NoteData& nd) noexcept { tap_notes_.swap(nd.tap_notes_); }
 
   // This is ugly to make it templated but I don't want to have to write the
   // same class twice.
