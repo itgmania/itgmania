@@ -15,7 +15,13 @@ set(CPACK_RESOURCE_FILE_LICENSE "${SM_CMAKE_DIR}/license_install.txt")
 
 if(WIN32)
   set(CPACK_GENERATOR NSIS)
-  set(CPACK_SYSTEM_NAME "Windows")
+
+  string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _system_processor)
+  if(_system_processor MATCHES "^(x86_64|amd64)$")
+    set(CPACK_SYSTEM_NAME "Windows-x86_64")
+  elseif(_system_processor MATCHES "^(aarch64|arm64)$")
+    set(CPACK_SYSTEM_NAME "Windows-arm64")
+  endif()
 
   # By setting these install keys manually, The default directory of "StepMania
   # major.minor.patch" is lost. This is currently done to maintain backwards

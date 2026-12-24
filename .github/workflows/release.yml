@@ -39,7 +39,9 @@ jobs:
             name: macOS (Intel)
           - os: windows-2022
             artifact_id: windows-2022
-            name: Windows
+            name: Windows (x86_64)
+          - os: windows-11-arm
+            name: Windows (arm64)
 
     name: ${{ matrix.name }}
 

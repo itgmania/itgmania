@@ -9,6 +9,7 @@ permissions:
   contents: write
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - beta
@@ -18,43 +19,81 @@ on:
       - .github/workflows/ffmpeg-w32.yml
 
 jobs:
-  build-ffmpeg-w32:
+  build:
+    name: Build ffmpeg-w32 (${{ matrix.arch }})
     runs-on: ubuntu-24.04
-    
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            triple: x86_64-w64-mingw32
+            ffmpeg_arch: x86_64
+            cpu_flags: "--cpu=x86-64"
+          - arch: arm64
+            triple: aarch64-w64-mingw32
+            ffmpeg_arch: aarch64
+            cpu_flags: ""
+
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7.0.1
       with:
-        ref: beta
+        ref: ${{ github.ref_name }}
         persist-credentials: true
         submodules: recursive
 
-    - name: Setup build environment and dependencies
+    - name: Install base dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y mingw-w64 mingw-w64-tools gcc-mingw-w64-x86-64 \
-          g++-mingw-w64-x86-64 nasm pkg-config make wget tar
-        
-        # We need to custom build zlib for mingw.
+        sudo apt-get install -y nasm pkg-config make wget tar xz-utils
+
+    - name: Install GCC mingw-w64 toolchain (x64)
+      if: matrix.arch == 'x64'
+      run: |
+        sudo apt-get install -y mingw-w64 mingw-w64-tools gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+        echo "MINGW_SYSROOT=/usr/x86_64-w64-mingw32" >> "$GITHUB_ENV"
+        echo "SUDO=sudo" >> "$GITHUB_ENV"
+
+    - name: Install llvm-mingw toolchain (arm64)
+      if: matrix.arch == 'arm64'
+      env:
+        # Ubuntu does not package an aarch64 mingw-w64 cross compiler, so we use
+        # llvm-mingw. The ucrt flavor is required for Windows on ARM.
+        # Bump this to a newer release tag from https://github.com/mstorsjo/llvm-mingw/releases
+        # (asset names may change, e.g. the ubuntu version in the file name).
+        LLVM_MINGW_VERSION: "20240619"
+      run: |
+        set -euo pipefail
+        NAME="llvm-mingw-${LLVM_MINGW_VERSION}-ucrt-ubuntu-20.04-x86_64"
+        curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+          "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_VERSION}/${NAME}.tar.xz"
+        tar -xf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/$NAME/bin" >> "$GITHUB_PATH"
+        echo "MINGW_SYSROOT=$RUNNER_TEMP/$NAME/aarch64-w64-mingw32" >> "$GITHUB_ENV"
+        echo "SUDO=" >> "$GITHUB_ENV"
+
+    - name: Build zlib for mingw
+      run: |
+        set -euo pipefail
+        # Each arch gets its own source tree so object files from one target
+        # don't leak into the other.
         wget https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz
         tar -xzf zlib-1.3.2.tar.gz
-        cd zlib-1.3.2
-        make -f win32/Makefile.gcc PREFIX=x86_64-w64-mingw32- SHARED_MODE=1
-        sudo make -f win32/Makefile.gcc install DESTDIR=/usr/x86_64-w64-mingw32/ INCLUDE_PATH=/include LIBRARY_PATH=/lib BINARY_PATH=/bin SHARED_MODE=1
+        mv zlib-1.3.2 zlib-build
+        cd zlib-build
+        make -f win32/Makefile.gcc PREFIX=${{ matrix.triple }}- SHARED_MODE=1
+        ${SUDO:-} make -f win32/Makefile.gcc install DESTDIR="${MINGW_SYSROOT}/" INCLUDE_PATH=/include LIBRARY_PATH=/lib BINARY_PATH=/bin SHARED_MODE=1
         cd ..
 
     - name: Build FFmpeg for Windows using MinGW-w64
       run: |
-        FFMPEG_SHA="$(git -C extern/ffmpeg rev-parse --short=12 HEAD)"
         ln -s extern/ffmpeg ffmpeg-src
-        echo "FFMPEG_SHA=$FFMPEG_SHA" >> "$GITHUB_ENV"
-        
         # Keep this list arch-neutral so we can add other targets (e.g. arm64) later.
-        # For x86_64, target baseline x86-64 (SSE2) without newer extensions.
         # cpu=generic and disable-runtime-cpudetect won't prevent use of these
         # extensions so they should be explicitly disabled.
-        COMMON_FLAGS_FFMPEG="--cpu=x86-64 \
-          --disable-runtime-cpudetect \
+        COMMON_FLAGS_FFMPEG="--disable-runtime-cpudetect \
           --disable-asm \
           --disable-autodetect \
           --disable-avdevice \
@@ -86,61 +125,112 @@ jobs:
           --extra-cflags=-w \
           --extra-ldflags=-static \
           --prefix=/"
-        
-        mkdir -p build/x64
-        cd build/x64
-        ../../ffmpeg-src/configure --arch=x86_64 --cross-prefix=x86_64-w64-mingw32- --target-os=mingw64 $COMMON_FLAGS_FFMPEG
+
+        mkdir -p build/${{ matrix.arch }}
+        cd build/${{ matrix.arch }}
+        ../../ffmpeg-src/configure \
+          --arch=${{ matrix.ffmpeg_arch }} \
+          --cross-prefix=${{ matrix.triple }}- \
+          --target-os=mingw64 \
+          ${{ matrix.cpu_flags }} \
+          $COMMON_FLAGS_FFMPEG
         make -j$(nproc)
         cd ../..
 
     - name: Prepare artifact for upload
       run: |
-        mkdir -p package/x64
-        
-        cd build/x64
+        mkdir -p package/${{ matrix.arch }}
+        cd build/${{ matrix.arch }}
         rm -f libavcodec/avcodec.dll libavformat/avformat.dll libavutil/avutil.dll libswscale/swscale.dll
-        cp libavcodec/*.{dll,def,lib} libavformat/*.{dll,def,lib} libavutil/*.{dll,def,lib} libswscale/*.{dll,def,lib} ../../package/x64/ 2>/dev/null || true
+        cp libavcodec/*.{dll,def,lib} libavformat/*.{dll,def,lib} libavutil/*.{dll,def,lib} libswscale/*.{dll,def,lib} ../../package/${{ matrix.arch }}/ 2>/dev/null || true
         cd ../..
+
+        # The MSVC build links against the .lib import libraries, so fail early
+        # if none were produced for this arch.
+        if ! ls package/${{ matrix.arch }}/*.lib > /dev/null 2>&1; then
+          echo "ERROR: no .lib import libraries were produced for ${{ matrix.arch }}" >&2
+          ls -R package/${{ matrix.arch }} >&2 || true
+          exit 1
+        fi
 
         mkdir -p package/include/{libavcodec,libavformat,libavutil,libswscale}
 
         cp ffmpeg-src/libavcodec/{ac3_parser,adts_parser,avcodec,avdct,avfft,bsf,codec_desc,codec,codec_id,codec_par,d3d11va,defs,dirac,dv_profile,dxva2,jni,mediacodec,packet,qsv,vdpau,version,version_major,videotoolbox,vorbis_parser,xvmc}.h package/include/libavcodec/ 2>/dev/null || true
         cp ffmpeg-src/libavformat/{avformat,avio,version,version_major}.h package/include/libavformat/ 2>/dev/null || true
         cp ffmpeg-src/libavutil/{adler32,aes_ctr,aes,attributes,audio_fifo,avassert,avstring,avutil,base64,blowfish,bprint,bswap,buffer,camellia,cast5,channel_layout,common,cpu,crc,des,detection_bbox,dict,display,dovi_meta,downmix_info,encryption_info,error,eval,ffversion,fifo,file,film_grain_params,frame,hash,hdr_dynamic_metadata,hmac,hwcontext_cuda,hwcontext_d3d11va,hwcontext_drm,hwcontext_dxva2,hwcontext,hwcontext_mediacodec,hwcontext_opencl,hwcontext_qsv,hwcontext_vaapi,hwcontext_vdpau,hwcontext_videotoolbox,hwcontext_vulkan,imgutils,intfloat,intreadwrite,lfg,log,lzo,macros,mastering_display_metadata,mathematics,md5,mem,motion_vector,murmur3,opt,parseutils,pixdesc,pixelutils,pixfmt,random_seed,rational,rc4,replaygain,ripemd,samplefmt,sha,sha512,spherical,stereo3d,tea,threadmessage,time,timecode,timestamp,tree,twofish,tx,version,version_major,video_enc_params,xtea}.h package/include/libavutil/ 2>/dev/null || true
-        if [ -f build/x64/libavutil/avconfig.h ]; then
-          cp build/x64/libavutil/avconfig.h package/include/libavutil/
+        if [ -f build/${{ matrix.arch }}/libavutil/avconfig.h ]; then
+          cp build/${{ matrix.arch }}/libavutil/avconfig.h package/include/libavutil/
         else
           echo "ERROR: avconfig.h not found in build tree" >&2
           exit 1
         fi
-        
+
         cp ffmpeg-src/libswscale/{swscale,version,version_major}.h package/include/libswscale/ 2>/dev/null || true
-        
+
     - name: Upload artifact
       uses: actions/upload-artifact@v7.0.2
       with:
-        name: ffmpeg-w32
+        name: ffmpeg-w32-${{ matrix.arch }}
         path: package/
         retention-days: 30
+
+  commit:
+    name: Commit ffmpeg-w32 prebuilts
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      BRANCH: ${{ github.ref_name }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7.0.1
+      with:
+        ref: ${{ github.ref_name }}
+        persist-credentials: true
+        submodules: recursive
+
+    - name: Download x64 and arm64 artifacts
+      uses: actions/download-artifact@v7
+      with:
+        pattern: ffmpeg-w32-*
+        path: artifacts
 
     - name: Update extern/ffmpeg-w32 from build output
       run: |
         set -euo pipefail
 
-        mkdir -p extern/ffmpeg-w32
-        rm -rf extern/ffmpeg-w32/include extern/ffmpeg-w32/x64 extern/ffmpeg-w32/x86
-        cp -a package/include extern/ffmpeg-w32/
-        cp -a package/x64 extern/ffmpeg-w32/
+        X64_DIR=artifacts/ffmpeg-w32-x64
+        ARM64_DIR=artifacts/ffmpeg-w32-arm64
 
-    - name: Check for changes and commit to beta branch
-      if: github.event_name == 'push'
+        # The include directory is shared by both architectures in CMake.
+        # Fail loudly if the headers differ (for example, avconfig.h), since that
+        # would need per-arch include directories.
+        if ! diff -r "$X64_DIR/include" "$ARM64_DIR/include" > /dev/null; then
+          echo "ERROR: headers differ between x64 and arm64 builds (see avconfig.h)." >&2
+          echo "Per-arch include directories are required; update CMake to match." >&2
+          diff -r "$X64_DIR/include" "$ARM64_DIR/include" || true
+          exit 1
+        fi
+
+        mkdir -p extern/ffmpeg-w32
+        rm -rf extern/ffmpeg-w32/include extern/ffmpeg-w32/x64 extern/ffmpeg-w32/arm64 extern/ffmpeg-w32/x86
+        cp -a "$X64_DIR/include" extern/ffmpeg-w32/
+        cp -a "$X64_DIR/x64" extern/ffmpeg-w32/
+        cp -a "$ARM64_DIR/arm64" extern/ffmpeg-w32/
+
+        FFMPEG_SHA="$(git -C extern/ffmpeg rev-parse --short=12 HEAD)"
+        echo "FFMPEG_SHA=$FFMPEG_SHA" >> "$GITHUB_ENV"
+
+    - name: Check for changes and commit
       run: |
         set -euo pipefail
 
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
 
-        if git diff --quiet -- extern/ffmpeg-w32; then
+        # `git diff --quiet` ignores untracked files, so check status instead.
+        if [ -z "$(git status --porcelain -- extern/ffmpeg-w32)" ]; then
           echo "No changes to extern/ffmpeg-w32, skipping commit."
           exit 0
         fi
@@ -150,6 +240,6 @@ jobs:
           -m "FFmpeg SHA: ${FFMPEG_SHA}" \
           -m "Generated by .github/workflows/ffmpeg-w32.yml"
 
-        git fetch origin beta
-        git rebase origin/beta
-        git push origin HEAD:beta
+        git fetch origin "$BRANCH"
+        git rebase "origin/$BRANCH"
+        git push origin "HEAD:$BRANCH"
