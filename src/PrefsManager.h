@@ -56,8 +56,8 @@ enum ShowDancingCharacters {
 };
 enum ImageCacheMode {
   IMGCACHE_OFF,
-  IMGCACHE_LOW_RES_PRELOAD,         // preload low-res on start
-  IMGCACHE_LOW_RES_LOAD_ON_DEMAND,  // preload low-res on screen load
+  IMGCACHE_LOW_RES_PRELOAD,  // preload low-res on start
+  IMGCACHE_BOUNDED,          // FIFO with configurable memory cap
   IMGCACHE_FULL,
   NUM_ImageCacheMode,
   ImageCacheMode_Invalid
@@ -180,6 +180,7 @@ class PrefsManager {
   Preference<bool> delayed_texture_delete_;
   Preference<bool> delayed_model_delete_;
   Preference<ImageCacheMode> image_cache_;
+  Preference<int> image_cache_ondemand_memory_cap_;
   Preference<bool> fast_load_;
   Preference<std::string> never_cache_list_;
 
