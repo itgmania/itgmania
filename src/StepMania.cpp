@@ -783,6 +783,8 @@ int sm_main(int argc, char* argv[]) {
   FILEMAN->ProtectPath(SpecialFiles::DEFAULTS_INI_PATH);
   FILEMAN->ProtectPath(SpecialFiles::STATIC_INI_PATH);
   FILEMAN->ProtectPath(SpecialFiles::PREFERENCES_INI_PATH);
+  /* Include temporary PIN saves and filesystem aliases of the PIN filename. */
+  FILEMAN->RestrictPath(Dirname(SpecialFiles::OPERATOR_PIN_INI_PATH));
   FILEMAN->MountInitialFilesystems();
 
   bool portable = DoesFileExist("/Portable.ini");

@@ -1153,6 +1153,7 @@
 			<Function name='EncodeQueryParameters'/>
 			<Function name='HttpRequest'/>
 			<Function name='IsUrlAllowed'/>
+			<Function name='RegisterHost'/>
 			<Function name='UrlEncode'/>
 			<Function name='WebSocket'/>
 		</Class>

@@ -84,6 +84,7 @@
 #include "Screen.h"
 #include "ScreenDimensions.h"
 #include "ScreenMessage.h"
+#include "ScreenOperatorPin.h"
 #include "SongManager.h"
 #include "ThemeManager.h"
 #include "global.h"
@@ -115,6 +116,7 @@ struct LoadedScreen {
   bool input_redirected_[NUM_PLAYERS];
 
   ScreenMessage send_on_pop_;
+  bool operator_authorized_ = false;
 
   LoadedScreen() {
     screen_ = nullptr;
@@ -423,6 +425,32 @@ ScreenMessage ScreenManager::PopTopScreenInternal(bool send_lose_focus) {
 }
 
 void ScreenManager::Update(float delta_time) {
+  if (operator_pin_finished_) {
+    const std::string screen_name = operator_pin_screen_;
+    const std::string previous_screen = operator_pin_previous_screen_;
+    const bool stacked = operator_pin_stacked_;
+    const bool accepted = operator_pin_accepted_;
+    const bool previous_authorized = operator_pin_previous_authorized_;
+    const ScreenMessage send_on_pop = operator_pin_send_on_pop_;
+    operator_pin_screen_.clear();
+    operator_pin_previous_screen_.clear();
+    operator_pin_finished_ = false;
+    if (stacked) {
+      PopTopScreenInternal();
+      if (accepted) {
+        operator_authorized_screen_ = screen_name;
+        AddNewScreenToTop(screen_name, send_on_pop);
+      } else {
+        SendMessageToTopScreen(SM_GainFocus);
+        SendMessageToTopScreen(send_on_pop);
+      }
+    } else {
+      operator_authorized_screen_ = accepted              ? screen_name
+                                    : previous_authorized ? previous_screen
+                                                          : "";
+      delayed_screen_ = accepted ? screen_name : previous_screen;
+    }
+  }
   // Pop the top screen, if PopTopScreen was called.
   if (pop_top_screen_ != SM_Invalid) {
     ScreenMessage sm = pop_top_screen_;
@@ -523,6 +551,11 @@ void ScreenManager::Draw() {
 }
 
 void ScreenManager::Input(const InputEventPlus& input) {
+  if (delayed_screen_.empty() && !g_ScreenStack.empty() &&
+      !g_ScreenStack.back().screen_->AllowOverlayInput()) {
+    g_ScreenStack.back().screen_->Input(input);
+    return;
+  }
   //	LOG->Trace( "ScreenManager::Input( %d-%d, %d-%d, %d-%d, %d-%d )",
   //		DeviceI.device, DeviceI.button, GameI.controller, GameI.button,
   // MenuI.player, MenuI.button, StyleI.player, StyleI.col );
@@ -565,6 +598,11 @@ Screen* ScreenManager::MakeNewScreen(const std::string& screen_name) {
   LOG->Trace("Loading screen: \"%s\"", screen_name.c_str());
 
   std::string class_name = THEME->GetMetric(screen_name, "Class");
+  if (screen_name == "ScreenOperatorPin" && class_name != "ScreenOperatorPin") {
+    LuaHelpers::ReportScriptError(
+        "ScreenOperatorPin must use the ScreenOperatorPin class.");
+    return nullptr;
+  }
 
   std::map<std::string, CreateScreenFn>::iterator iter =
       g_pmapRegistrees->find(class_name);
@@ -588,6 +626,13 @@ Screen* ScreenManager::MakeNewScreen(const std::string& screen_name) {
 }
 
 void ScreenManager::PrepareScreen(const std::string& screen_name) {
+  /* Protected actors must not run InitCommand before authentication. */
+  if (!RequiresOperatorPin(screen_name)) {
+    PrepareScreenInternal(screen_name);
+  }
+}
+
+void ScreenManager::PrepareScreenInternal(const std::string& screen_name) {
   // If the screen is already prepared, stop.
   if (ScreenIsPrepped(screen_name)) {
     return;
@@ -649,13 +694,58 @@ void ScreenManager::PersistantScreen(const std::string& screen_name) {
 
 void ScreenManager::SetNewScreen(const std::string& screen_name) {
   ASSERT(screen_name != "");
+  if (!operator_pin_screen_.empty()) {
+    return;
+  }
   delayed_screen_ = screen_name;
+}
+
+bool ScreenManager::RequiresOperatorPin(const std::string& screen_name) const {
+  if (screen_name == "ScreenOperatorPin") {
+    return false;
+  }
+  return THEME->GetMetric(screen_name, "Class") ==
+             "ScreenOptionsNetworkPermissions" ||
+         THEME->GetMetricB(screen_name, "RequireOperatorPin");
+}
+
+bool ScreenManager::IsOperatorAuthorized(const Screen* screen) const {
+  for (const LoadedScreen& loaded : g_ScreenStack) {
+    if (loaded.screen_ == screen) {
+      return loaded.operator_authorized_;
+    }
+  }
+  return false;
+}
+
+void ScreenManager::RequestOperatorPin(
+    const std::string& screen_name, bool stacked, ScreenMessage send_on_pop) {
+  delayed_screen_.clear();
+  pop_top_screen_ = SM_Invalid;
+  operator_pin_screen_ = screen_name;
+  operator_pin_previous_screen_ =
+      GetTopScreen() ? GetTopScreen()->GetName() : "ScreenOptionsService";
+  operator_pin_previous_authorized_ = IsOperatorAuthorized(GetTopScreen());
+  operator_pin_stacked_ = stacked;
+  operator_pin_send_on_pop_ = send_on_pop;
+  operator_pin_finished_ = false;
+  operator_pin_accepted_ = false;
+}
+
+void ScreenManager::FinishOperatorPin(
+    ScreenOperatorPin* screen, bool accepted) {
+  if (GetTopScreen() != screen || operator_pin_screen_.empty() ||
+      (accepted && !screen->m_bAuthenticated)) {
+    return;
+  }
+  operator_pin_accepted_ = accepted;
+  operator_pin_finished_ = true;
 }
 
 /* Activate the screen and/or its background, if either are loaded.
  * Return true if both were activated. */
 bool ScreenManager::ActivatePreparedScreenAndBackground(
-    const std::string& screen_name) {
+    const std::string& screen_name, bool operator_authorized) {
   bool loaded_both = true;
 
   // Find the prepped screen.
@@ -664,6 +754,7 @@ bool ScreenManager::ActivatePreparedScreenAndBackground(
     if (!GetPreppedScreen(screen_name, ls)) {
       loaded_both = false;
     } else {
+      ls.operator_authorized_ = operator_authorized;
       PushLoadedScreen(ls);
     }
   }
@@ -716,12 +807,20 @@ void ScreenManager::LoadDelayedScreen() {
     return;
   }
 
+  const bool operator_authorized = operator_authorized_screen_ == screen_name;
+  operator_authorized_screen_.clear();
+  if (RequiresOperatorPin(screen_name) && !operator_authorized) {
+    RequestOperatorPin(screen_name, false, SM_None);
+    screen_name = "ScreenOperatorPin";
+  }
+
   // Pop the top screen, if any.
   ScreenMessage sm = PopTopScreenInternal();
 
   /* If the screen is already prepared, activate it before performing any
    * cleanup, so it doesn't get deleted by cleanup. */
-  bool loaded = ActivatePreparedScreenAndBackground(screen_name);
+  bool loaded =
+      ActivatePreparedScreenAndBackground(screen_name, operator_authorized);
 
   std::vector<Actor*> actors_to_delete;
   if (g_setGroupedScreens.find(screen_name) == g_setGroupedScreens.end()) {
@@ -740,7 +839,7 @@ void ScreenManager::LoadDelayedScreen() {
 
   // If the screen wasn't already prepared, load it.
   if (!loaded) {
-    PrepareScreen(screen_name);
+    PrepareScreenInternal(screen_name);
 
     // Screens may not call SetNewScreen from the ctor or Init(). (We don't do
     // this check inside PrepareScreen; that may be called from a thread for
@@ -752,7 +851,8 @@ void ScreenManager::LoadDelayedScreen() {
       delayed_screen_ = "";
     }
 
-    loaded = ActivatePreparedScreenAndBackground(screen_name);
+    loaded =
+        ActivatePreparedScreenAndBackground(screen_name, operator_authorized);
     ASSERT(loaded);
   }
 
@@ -771,8 +871,31 @@ void ScreenManager::LoadDelayedScreen() {
 
 void ScreenManager::AddNewScreenToTop(
     const std::string& screen_name, ScreenMessage send_on_pop) {
+  if (!operator_pin_screen_.empty()) {
+    return;
+  }
+  const bool operator_authorized = operator_authorized_screen_ == screen_name;
+  operator_authorized_screen_.clear();
+  if (RequiresOperatorPin(screen_name) && !operator_authorized) {
+    RequestOperatorPin(screen_name, true, send_on_pop);
+    /* The pending target is private; Lua can only cancel the prompt. */
+    PrepareScreenInternal("ScreenOperatorPin");
+    LoadedScreen prompt;
+    if (!GetPreppedScreen("ScreenOperatorPin", prompt) ||
+        dynamic_cast<ScreenOperatorPin*>(prompt.screen_) == nullptr) {
+      operator_pin_screen_.clear();
+      LuaHelpers::ReportScriptError(
+          "ScreenOperatorPin must use the ScreenOperatorPin class.");
+      return;
+    }
+    if (!g_ScreenStack.empty()) {
+      g_ScreenStack.back().screen_->HandleScreenMessage(SM_LoseFocus);
+    }
+    PushLoadedScreen(prompt);
+    return;
+  }
   // Load the screen, if it's not already prepared.
-  PrepareScreen(screen_name);
+  PrepareScreenInternal(screen_name);
 
   // Find the prepped screen.
   LoadedScreen ls;
@@ -784,6 +907,7 @@ void ScreenManager::AddNewScreenToTop(
           screen_name.c_str()));
 
   ls.send_on_pop_ = send_on_pop;
+  ls.operator_authorized_ = operator_authorized;
 
   if (g_ScreenStack.size()) {
     g_ScreenStack.back().screen_->HandleScreenMessage(SM_LoseFocus);
@@ -793,6 +917,9 @@ void ScreenManager::AddNewScreenToTop(
 
 void ScreenManager::PopTopScreen(ScreenMessage sm) {
   ASSERT(g_ScreenStack.size() > 0);
+  if (!operator_pin_screen_.empty()) {
+    return;
+  }
 
   pop_top_screen_ = sm;
 }
@@ -801,6 +928,10 @@ void ScreenManager::PopTopScreen(ScreenMessage sm) {
  * such as resetting the game or jumping to the service menu.  Don't call
  * from inside a screen. */
 void ScreenManager::PopAllScreens() {
+  operator_pin_screen_.clear();
+  operator_pin_previous_screen_.clear();
+  operator_authorized_screen_.clear();
+  operator_pin_finished_ = false;
   // Make sure only the top screen receives LoseFocus.
   bool first = true;
   while (!g_ScreenStack.empty()) {

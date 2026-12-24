@@ -271,6 +271,54 @@ bool RageFileManager::IsPathProtected(const std::string& path) {
   return protected_paths_.count(normalized_path) > 0;
 }
 
+void RageFileManager::RestrictPath(const std::string& path) {
+  std::string normalized_path(path);
+  NormalizePath(normalized_path);
+  MakeLower(normalized_path);
+  if (normalized_path.back() != '/') {
+    normalized_path += '/';
+  }
+  restricted_paths_.insert(normalized_path);
+}
+
+bool RageFileManager::IsPathRestricted(const std::string& path) {
+  std::string normalized_path(path);
+  NormalizePath(normalized_path);
+  MakeLower(normalized_path);
+
+  /* Windows accepts trailing dots/spaces and alternate data streams. */
+  for (size_t start = 0; start < normalized_path.size();) {
+    size_t end = normalized_path.find('/', start);
+    if (end == std::string::npos) {
+      end = normalized_path.size();
+    }
+    const size_t colon = normalized_path.find(':', start);
+    size_t trimmed = colon < end ? colon : end;
+    while (trimmed > start && (normalized_path[trimmed - 1] == '.' ||
+                               normalized_path[trimmed - 1] == ' ')) {
+      --trimmed;
+    }
+    /* A remaining parent component could escape the virtual filesystem. */
+    if (trimmed == start && end > start) {
+      return true;
+    }
+    normalized_path.erase(trimmed, end - trimmed);
+    start = trimmed + 1;
+  }
+  if (normalized_path.back() != '/') {
+    normalized_path += '/';
+  }
+
+  for (const std::string& restricted : restricted_paths_) {
+    /* Include containing directories so renaming one cannot expose the PIN. */
+    if (normalized_path.compare(0, restricted.size(), restricted) == 0 ||
+        restricted.compare(0, normalized_path.size(), normalized_path) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Mountpoints as directories cause a problem.  If "Themes/default" is a
 // mountpoint, and doesn't exist anywhere else, then GetDirListing("Themes/*")
 // must return "default".  The driver containing "Themes/default" won't do this;
@@ -580,10 +628,12 @@ bool RageFileManager::Move(
   std::string to_path = raw_to_path;
 
   std::vector<LoadedDriver*> driver_list;
-  ReferenceAllDrivers(driver_list);
-
   NormalizePath(from_path);
   NormalizePath(to_path);
+  if (IsPathRestricted(from_path) || IsPathRestricted(to_path)) {
+    return false;
+  }
+  ReferenceAllDrivers(driver_list);
 
   /* Multiple drivers may have the same file. */
   bool deleted = false;
@@ -641,9 +691,11 @@ bool RageFileManager::Remove(const std::string& raw_path) {
   std::string path = raw_path;
 
   std::vector<LoadedDriver*> driver_list;
-  ReferenceAllDrivers(driver_list);
-
   NormalizePath(path);
+  if (IsPathRestricted(path)) {
+    return false;
+  }
+  ReferenceAllDrivers(driver_list);
 
   /* Multiple drivers may have the same file. */
   bool deleted = false;
@@ -961,6 +1013,10 @@ RageFileBasic* RageFileManager::Open(
   }
 
   NormalizePath(path);
+  if (IsPathRestricted(path)) {
+    err = EACCES;
+    return nullptr;
+  }
 
   /* If writing, we need to do a heuristic to figure out which driver to write
    * with--there may be several that will work. */

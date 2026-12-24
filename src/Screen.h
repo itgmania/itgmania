@@ -69,6 +69,8 @@ class Screen : public ActorFrame {
 
   virtual void Update(float delta_time);
   virtual bool Input(const InputEventPlus& input);
+  /* Credential entry can keep input out of overlay screens and Lua. */
+  virtual bool AllowOverlayInput() const { return true; }
   virtual void HandleScreenMessage(const ScreenMessage sm);
   void SetLockInputSecs(float f) { lock_input_secs_ = f; }
 
