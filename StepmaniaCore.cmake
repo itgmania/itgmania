@@ -58,7 +58,9 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 
 if(WIN32)
-  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+  if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^(ARM64|arm64)$")
+    set(SM_WIN32_ARCH "arm64")
+  elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(SM_WIN32_ARCH "x64")
   else()
     set(SM_WIN32_ARCH "x86")

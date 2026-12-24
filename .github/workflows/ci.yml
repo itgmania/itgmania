@@ -36,7 +36,9 @@ jobs:
             arch: x86_64
             name: macOS (Intel)
           - os: windows-2022
-            name: Windows
+            name: Windows (x86_64)
+          - os: windows-11-arm
+            name: Windows (arm64)
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7.0.1

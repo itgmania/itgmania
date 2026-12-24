@@ -335,7 +335,12 @@ static DWORD WINAPI MainExceptionHandler(LPVOID parameter) {
     case EXCEPTION_FLT_OVERFLOW:
     case EXCEPTION_FLT_UNDERFLOW:
     case EXCEPTION_FLT_INEXACT_RESULT:
+#if defined(_M_ARM64) || defined(__aarch64__)
+      // ARM64: re-mask any FP exception trap-enable bits in FPCR.
+      exc->ContextRecord->Fpcr &= ~static_cast<DWORD>(0x9F00);
+#else
       exc->ContextRecord->FltSave.ControlWord |= 0x3F;
+#endif
       return static_cast<DWORD>(EXCEPTION_CONTINUE_EXECUTION);
   }
 
@@ -447,6 +452,9 @@ void CrashHandler::do_backtrace(
 #if defined(_M_X64) || defined(__x86_64__)
   uintptr_t ip = static_cast<uintptr_t>(context->Rip);
   uintptr_t frame = static_cast<uintptr_t>(context->Rbp);
+#elif defined(_M_ARM64) || defined(__aarch64__)
+  uintptr_t ip = static_cast<uintptr_t>(context->Pc);
+  uintptr_t frame = static_cast<uintptr_t>(context->Fp);
 #else
   uintptr_t ip = 0, frame = 0;
 #endif
