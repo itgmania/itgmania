@@ -1,5 +1,6 @@
 #include "GraphicsWindow.h"
 
+#include <dbt.h>  // we use GraphicsWindow's WM_DEVICECHANGE broadcast to watch for input device changes.
 #include <windows.h>
 
 #include <set>
@@ -29,6 +30,7 @@ static HDC g_HDC;
 static VideoModeParams g_CurrentParams;
 static bool g_bResolutionChanged = false;
 static bool g_bHasFocus = true;
+static bool g_bDeviceChangePending = false;
 static HICON g_hIcon = nullptr;
 static bool m_bWideWindowClass;
 static bool g_bD3D = false;
@@ -144,6 +146,12 @@ GraphicsWindow_WndProc(HWND wnd, UINT msg, WPARAM w_param, LPARAM l_param) {
       EndPaint(wnd, &ps);
       break;
     }
+
+    case WM_DEVICECHANGE:
+      if (w_param == DBT_DEVNODES_CHANGED) {
+        g_bDeviceChangePending = true;
+      }
+      break;
 
     case WM_KEYDOWN:
     case WM_KEYUP:
@@ -560,6 +568,12 @@ void GraphicsWindow::Update() {
 }
 
 HWND GraphicsWindow::GetHwnd() { return g_hWndMain; }
+
+bool GraphicsWindow::ConsumeDeviceChangeNotification() {
+  const bool pending = g_bDeviceChangePending;
+  g_bDeviceChangePending = false;
+  return pending;
+}
 
 void GraphicsWindow::GetDisplaySpecs(DisplaySpecs& out) {
   auto reset_device_mode = [=](DEVMODE& mode) {
