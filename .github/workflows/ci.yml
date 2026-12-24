@@ -29,7 +29,7 @@ jobs:
             name: Ubuntu (x86_64)
           - os: ubuntu-24.04-arm
             name: Ubuntu (ARM)
-          - os: macos-15
+          - os: macos-latest
             arch: arm64
             name: macOS (M1)
           - os: macos-15
