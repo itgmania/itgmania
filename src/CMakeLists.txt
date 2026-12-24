@@ -138,28 +138,6 @@ target_compile_options(itgmania_core PUBLIC
 
 set(SM_EXTRA_COMPILE_OPTIONS "")
 
-if(WITH_SSE2)
-  if(MSVC)
-    if(SM_WIN32_ARCH MATCHES "x86")
-      list(APPEND SM_EXTRA_COMPILE_OPTIONS /arch:SSE2)
-    endif()
-  elseif(APPLE)
-    set(_SM_APPLE_ARCH "${CMAKE_OSX_ARCHITECTURES}")
-    if(NOT _SM_APPLE_ARCH)
-      set(_SM_APPLE_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
-    endif()
-    if(_SM_APPLE_ARCH MATCHES "x86")
-      list(APPEND SM_EXTRA_COMPILE_OPTIONS -msse2)
-    endif()
-  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86")
-    list(APPEND SM_EXTRA_COMPILE_OPTIONS -msse2)
-  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64")
-    list(APPEND SM_EXTRA_COMPILE_OPTIONS -mtune=cortex-a72)
-  else()
-    message("Unrecognized host processor type")
-  endif()
-endif()
-
 if(MSVC)
   # TODO: Find a way to do this cleanly for non MSVC users.
   list(APPEND SM_EXTRA_COMPILE_OPTIONS /MP /permissive- /utf-8)
