@@ -23,10 +23,6 @@ std::string SaveScreenshot(
     std::string dir, bool save_compressed, bool make_signature,
     std::string name_prefix, std::string name_suffix);
 
-void InsertCoin(int num = 1, bool count_in_bookkeeping = true);
-void InsertCredit();
-void ClearCredits();
-
 void GetPreferredVideoModeParams(VideoModeParams& params_out);
 bool GetHighResolutionTextures();
 }  // namespace StepMania

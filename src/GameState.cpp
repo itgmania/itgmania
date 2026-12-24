@@ -16,6 +16,7 @@
 #include "Bookkeeper.h"
 #include "Character.h"
 #include "CharacterManager.h"
+#include "Coin.h"
 #include "Command.h"
 #include "CommonMetrics.h"
 #include "Course.h"
@@ -3122,7 +3123,7 @@ class LunaGameState : public Luna<GameState> {
   static int InsertCoin(T* p, lua_State* L) {
     int num_coins = IArg(1);
     if (GAMESTATE->coins_ + num_coins >= 0) {
-      StepMania::InsertCoin(num_coins, false);
+      Coin::InsertCoin(num_coins, false);
     } else {
       // Warn themers if they attempt to set credits to a negative value.
       luaL_error(L, "Credits may not be negative.");
@@ -3130,7 +3131,7 @@ class LunaGameState : public Luna<GameState> {
     COMMON_RETURN_SELF;
   }
   static int InsertCredit(T* p, lua_State* L) {
-    StepMania::InsertCredit();
+    Coin::InsertCredit();
     COMMON_RETURN_SELF;
   }
   static int CurrentOptionsDisqualifyPlayer(T* p, lua_State* L) {

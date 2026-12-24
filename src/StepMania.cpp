@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <utility>
 
+#include "Coin.h"
 #include "DateTime.h"
 #include "EnumHelper.h"
 #include "GameConstantsAndTypes.h"
@@ -1030,79 +1031,6 @@ std::string StepMania::SaveScreenshot(
   return file_name;
 }
 
-void StepMania::InsertCoin(int num, bool count_in_bookkeeping) {
-  if (count_in_bookkeeping) {
-    LIGHTSMAN->PulseCoinCounter();
-    BOOKKEEPER->CoinInserted();
-  }
-  int num_coins_old = GAMESTATE->coins_;
-
-  // Don't allow GAMESTATE's coin count to become negative.
-  if (GAMESTATE->coins_ + num >= 0) {
-    GAMESTATE->coins_.Set(GAMESTATE->coins_ + num);
-  }
-
-  int credits = GAMESTATE->coins_ / PREFSMAN->coins_per_credit_;
-  bool max_credits = credits >= PREFSMAN->max_num_credits_;
-  if (max_credits) {
-    GAMESTATE->coins_.Set(
-        PREFSMAN->max_num_credits_ * PREFSMAN->coins_per_credit_);
-  }
-
-  LOG->Trace(
-      "%i coins inserted, %i needed to play", GAMESTATE->coins_.Get(),
-      PREFSMAN->coins_per_credit_.Get());
-
-  // On InsertCoin, make sure to update Coins file
-  BOOKKEEPER->WriteCoinsFile(GAMESTATE->coins_.Get());
-
-  // If inserting coins, play an appropriate sound; if deducting coins, don't
-  // play anything.
-  if (num > 0) {
-    if (num_coins_old != GAMESTATE->coins_) {
-      SCREENMAN->PlayCoinSound();
-    } else {
-      SCREENMAN->PlayInvalidSound();
-    }
-  }
-
-  /* If AutoJoin and a player is already joined, then try to join a player.
-   * (If no players are joined, they'll join on the first JoinInput.) */
-  if (GAMESTATE->auto_join_.Get() && GAMESTATE->GetNumSidesJoined() > 0) {
-    if (GAMESTATE->GetNumSidesJoined() > 0 && GAMESTATE->JoinPlayers()) {
-      SCREENMAN->PlayStartSound();
-    }
-  }
-
-  // TODO: remove this redundant message and things that depend on it
-  Message msg("CoinInserted");
-  // below params are unused
-  // msg.SetParam( "Coins", GAMESTATE->m_iCoins );
-  // msg.SetParam( "Inserted", iNum );
-  // msg.SetParam( "MaxCredits", bMaxCredits );
-  MESSAGEMAN->Broadcast(msg);
-}
-
-void StepMania::InsertCredit() {
-  InsertCoin(PREFSMAN->coins_per_credit_, false);
-}
-
-void StepMania::ClearCredits() {
-  LOG->Trace("%i coins cleared", GAMESTATE->coins_.Get());
-  GAMESTATE->coins_.Set(0);
-  SCREENMAN->PlayInvalidSound();
-
-  // Update Coins file to make sure credits are cleared.
-  BOOKKEEPER->WriteCoinsFile(GAMESTATE->coins_.Get());
-
-  // TODO: remove this redundant message and things that depend on it
-  Message msg("CoinInserted");
-  // below params are unused
-  // msg.SetParam( "Coins", GAMESTATE->m_iCoins );
-  // msg.SetParam( "Clear", true );
-  MESSAGEMAN->Broadcast(msg);
-}
-
 /* Returns true if the key has been handled and should be discarded, false if
  * the key should be sent on to screens. */
 static LocalizedString SERVICE_SWITCH_PRESSED(
@@ -1139,7 +1067,7 @@ bool HandleGlobalInputs(const InputEventPlus& input) {
         LOG->Trace("Ignored coin insertion (editing)");
         break;
       }
-      StepMania::InsertCoin();
+      Coin::InsertCoin();
       return false;  // Attract needs to know because it goes to TitleMenu on >
                      // 1 credit
     default:

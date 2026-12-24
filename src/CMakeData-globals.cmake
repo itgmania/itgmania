@@ -1,4 +1,5 @@
 list(APPEND SMDATA_GLOBAL_FILES_SRC
+            "Coin.cpp"
             "GameLoop.cpp"
             "global.cpp"
             "SpecialFiles.cpp"
@@ -6,6 +7,7 @@ list(APPEND SMDATA_GLOBAL_FILES_SRC
             "${SM_GENERATED_SRC_DIR}/verstub.cpp")
 
 list(APPEND SMDATA_GLOBAL_FILES_HPP
+            "Coin.h"
             "GameLoop.h"
             "global.h"
             "PeriodicCaller.h"
