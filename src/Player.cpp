@@ -190,6 +190,7 @@ static Preference<float> m_fTimingWindowAdd("TimingWindowAdd", 0);
 static Preference1D<float> m_fTimingWindowSeconds(
     TimingWindowSecondsInit, NUM_TimingWindow);
 static Preference<float> m_fTimingWindowJump("TimingWindowJump", 0.25);
+static Preference<bool> g_bClassicLifts("ClassicLifts", false);
 static Preference<float> m_fMaxInputLatencySeconds(
     "MaxInputLatencySeconds", 0.0);
 static Preference<bool> g_bEnableAttackSoundPlayback(
@@ -323,6 +324,7 @@ Player::Player(NoteData& nd, bool visible_parts) : note_data_(nd) {
 
   paused_ = false;
   delay_ = false;
+  classic_lifts_ = false;
 
   attack_display_ = nullptr;
   if (visible_parts) {
@@ -677,6 +679,7 @@ void Player::Load() {
 
   // Figured this is probably a little expensive so let's cache it
   tick_holds_ = TICK_HOLDS;
+  classic_lifts_ = g_bClassicLifts;
 
   // The editor can start playing in the middle of the song.
   const int note_row =
@@ -2367,7 +2370,14 @@ void Player::Step(
             if ((p_tn->type_ == TapNoteType_Lift) == release) {
               const auto& disabled_windows =
                   player_state_->player_options_.GetCurrent().disabled_windows_;
-              if (seconds_from_exact <= GetWindowSeconds(TW_W1) &&
+              // Lifts have a wider window, anything above W3 is a W1
+              if (classic_lifts_ && p_tn->type_ == TapNoteType_Lift) {
+                if (seconds_from_exact <= GetWindowSeconds(TW_W3) &&
+                    !disabled_windows[TW_W3]) {
+                  score = TNS_W1;
+                }
+              } else if (
+                  seconds_from_exact <= GetWindowSeconds(TW_W1) &&
                   !disabled_windows[TW_W1]) {
                 score = TNS_W1;
               } else if (
