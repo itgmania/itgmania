@@ -326,7 +326,7 @@ PrefsManager::PrefsManager()
       mute_actions_("MuteActions", false),
       allow_song_deletion_("AllowSongDeletion", false),
 
-      quirks_mode_("QuirksMode", false),
+      quirks_mode_("QuirksMode", true),
 
       custom_songs_enable_("CustomSongsEnable", false),
       custom_songs_max_count_(
