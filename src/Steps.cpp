@@ -1033,37 +1033,7 @@ class LunaSteps : public Luna<Steps> {
       pn = Enum::Check<PlayerNumber>(L, 2);
     }
     std::vector<ColumnCue> cues = p->GetColumnCues(pn, min_duration);
-    lua_createtable(L, cues.size(), 0);
-
-    for (unsigned i = 0; i < cues.size(); i++) {
-      lua_newtable(L);
-      lua_pushstring(L, "startTime");
-      lua_pushnumber(L, cues[i].start_time_);
-      lua_settable(L, -3);
-
-      lua_pushstring(L, "duration");
-      lua_pushnumber(L, cues[i].duration_);
-      lua_settable(L, -3);
-
-      lua_pushstring(L, "columns");
-      lua_createtable(L, cues[i].columns_.size(), 0);
-
-      for (unsigned c = 0; c < cues[i].columns_.size(); c++) {
-        lua_newtable(L);
-        lua_pushstring(L, "colNum");
-        lua_pushinteger(L, cues[i].columns_[c].col_num_);
-        lua_settable(L, -3);
-
-        lua_pushstring(L, "noteType");
-        lua_pushinteger(L, cues[i].columns_[c].note_type_);
-        lua_settable(L, -3);
-
-        lua_rawseti(L, -2, c + 1);
-      }
-
-      lua_settable(L, -3);
-      lua_rawseti(L, -2, i + 1);
-    }
+    ColumnCue::PushColumnCuesToLua(L, cues);
     return 1;
   }
 

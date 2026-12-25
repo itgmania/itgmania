@@ -14,6 +14,7 @@
 #include "ArrowEffects.h"
 #include "Attack.h"
 #include "AttackDisplay.h"
+#include "ColumnCues.h"
 #include "CombinedLifeMeter.h"
 #include "Game.h"
 #include "GameCommand.h"
@@ -1670,11 +1671,16 @@ void Player::UpdateHoldNotes(
 }
 
 void Player::ApplyWaitingTransforms() {
+  bool any_transformed = false;
   for (unsigned j = 0; j < player_state_->mods_to_apply_.size(); j++) {
     const Attack& mod = player_state_->mods_to_apply_[j];
     PlayerOptions po;
     // if re-adding noteskin changes, blank out po.m_sNoteSkin. -aj
     po.FromString(mod.modifiers_);
+
+    if (po.ContainsTransformOrTurn()) {
+      any_transformed = true;
+    }
 
     float start_beat, end_beat;
     mod.GetRealtimeAttackBeats(
@@ -1695,6 +1701,21 @@ void Player::ApplyWaitingTransforms() {
         BeatToNoteRow(start_beat), BeatToNoteRow(end_beat));
   }
   player_state_->mods_to_apply_.clear();
+
+  if (any_transformed) {
+    Message msg("NoteDataTransformed");
+    msg.SetParam("Player", player_state_->player_number_);
+    MESSAGEMAN->Broadcast(msg);
+  }
+}
+
+std::vector<ColumnCue> Player::GetColumnCues(float min_duration) const {
+  std::vector<ColumnCue> cues;
+  if (!loaded_ || timing_ == nullptr) {
+    return cues;
+  }
+  ColumnCue::CalculateColumnCues(note_data_, timing_, cues, min_duration);
+  return cues;
 }
 
 void Player::DrawPrimitives() {
@@ -3564,6 +3585,15 @@ class LunaPlayer : public Luna<Player> {
     p->GetPlayerTimingData().PushSelf(L);
     return 1;
   }
+  static int GetColumnCues(T* p, lua_State* L) {
+    float min_duration = 1.5f;
+    if (lua_isnumber(L, 1)) {
+      min_duration = lua_tonumber(L, 1);
+    }
+    std::vector<ColumnCue> cues = p->GetColumnCues(min_duration);
+    ColumnCue::PushColumnCuesToLua(L, cues);
+    return 1;
+  }
   GET_SET_BOOL_METHOD(oitg_zoom_mode, oitg_zoom_mode_);
 
   LunaPlayer() {
@@ -3572,6 +3602,7 @@ class LunaPlayer : public Luna<Player> {
     ADD_METHOD(SetActorWithJudgmentPosition);
     ADD_METHOD(SetActorWithComboPosition);
     ADD_METHOD(GetPlayerTimingData);
+    ADD_METHOD(GetColumnCues);
     ADD_GET_SET_METHODS(oitg_zoom_mode);
   }
 };
