@@ -88,7 +88,7 @@ For specific information/legalese:
 * All of our source code is under the [GPLv3 license](https://www.gnu.org/licenses/gpl-3.0.en.html).
 * Songs included within the 'StepMania 5' folder are under the [<abbr title="Creative Commons Non-Commercial">CC-NC</abbr> license](https://creativecommons.org/).
 * Simply Love is licensed under the GPLv3, or, at your option, any later version.
-* The copyright for songs in the 'Club Fantastic' folders rests with the original authors. The content is explicitly NOT placed under a Creative Commons license (or similar license), but has been provided free of charge, for personal or public use, including online broadcasting, tournaments, and other purposes. Go to the [Club Fantastic](https://www.clubfantastic.com/) website for more information.
+* The copyright for songs in the 'Club Fantastic' folders rests with the original authors. The content is explicitly NOT placed under a Creative Commons license (or similar license), but has been provided free of charge, for personal or public use, including online broadcasting, tournaments, and other purposes. Go to the [Club Fantastic](https://clubfantastic.com/) website for more information.
 * The [MAD library](http://www.underbit.com/products/mad/) and [FFmpeg codecs](https://www.ffmpeg.org/) when built with our code use the [GPL license](http://www.gnu.org).
 * Check the [Docs/Licenses.txt](Docs/Licenses.txt) for the licenses of the used libraries.
 
@@ -99,7 +99,7 @@ For specific information/legalese:
 - teejusb
 
 ### Contributors
-- [Club Fantastic](https://wiki.clubfantastic.dance/en/Credits)
+- [Club Fantastic](https://wiki.clubfantastic.dance/Credits/)
 - [DinsFire64](https://gist.github.com/DinsFire64/4a3f763cd3033afd55a176980b32a3b5) (Mine Fix)
 - [EvocaitArt](https://twitter.com/EvocaitArt) (Enchantment NoteSkin)
 - [jenx](https://www.amarion.net/) (Fast Profile Switching)
