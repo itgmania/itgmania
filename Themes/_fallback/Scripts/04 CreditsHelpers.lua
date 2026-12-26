@@ -73,7 +73,7 @@ local stepmania_credits= {
 	{
 		name= "Other Contributors",
 		{type= "subsection", name= "ITGmania"},
-		"Club Fantastic (https://www.clubfantastic.com/)",
+		"Club Fantastic (https://clubfantastic.com/)",
 		"DinsFire64 (Mine Fix)",
 		"EvocaitArt (Enchantment NoteSkin)",
 		"jenx (Fast Profile Switching)",
