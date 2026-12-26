@@ -208,6 +208,14 @@ void ScreenEdit::InitEditMappings() {
   name_to_edit_button["SCROLL_SELECT"] = EDIT_BUTTON_SCROLL_SELECT;
 
   name_to_edit_button["LAY_SELECT"] = EDIT_BUTTON_LAY_SELECT;
+  name_to_edit_button["PRACTICE_START"] = EDIT_BUTTON_PRACTICE_START;
+  name_to_edit_button["PRACTICE_END"] = EDIT_BUTTON_PRACTICE_END;
+  name_to_edit_button["PRACTICE_CLEAR"] = EDIT_BUTTON_PRACTICE_CLEAR;
+  name_to_edit_button["PRACTICE_RATE_DOWN"] = EDIT_BUTTON_PRACTICE_RATE_DOWN;
+  name_to_edit_button["PRACTICE_RATE_UP"] = EDIT_BUTTON_PRACTICE_RATE_UP;
+  name_to_edit_button["PRACTICE_SPEED_DOWN"] = EDIT_BUTTON_PRACTICE_SPEED_DOWN;
+  name_to_edit_button["PRACTICE_SPEED_UP"] = EDIT_BUTTON_PRACTICE_SPEED_UP;
+  name_to_edit_button["PRACTICE_LOOP"] = EDIT_BUTTON_PRACTICE_LOOP;
 
   name_to_edit_button["SCROLL_SPEED_UP"] = EDIT_BUTTON_SCROLL_SPEED_UP;
   name_to_edit_button["SCROLL_SPEED_DOWN"] = EDIT_BUTTON_SCROLL_SPEED_DOWN;
@@ -440,7 +448,45 @@ void ScreenEdit::InitEditMappings() {
   // EditMode-specific mappings, for overriding options that don't make sense in
   // one mode vs. another.
   switch (EDIT_MODE.GetValue()) {
-    case EditMode_Practice:
+    case EditMode_Practice: {
+      // Music rate and gameplay scroll speed are independent of editor zoom.
+      auto bindPractice = [this](EditButton button, DeviceButton key) {
+        m_EditMappingsDeviceInput.button[button][0] =
+            DeviceInput(DEVICE_KEYBOARD, key);
+      };
+      bindPractice(EDIT_BUTTON_PRACTICE_START, KEY_LBRACKET);
+      bindPractice(EDIT_BUTTON_PRACTICE_END, KEY_RBRACKET);
+      bindPractice(EDIT_BUTTON_PRACTICE_CLEAR, KEY_BACK);
+      bindPractice(EDIT_BUTTON_PRACTICE_RATE_DOWN, KEY_HYPHEN);
+      bindPractice(EDIT_BUTTON_PRACTICE_RATE_UP, KEY_EQUAL);
+      bindPractice(EDIT_BUTTON_PRACTICE_SPEED_DOWN, KEY_HYPHEN);
+      bindPractice(EDIT_BUTTON_PRACTICE_SPEED_UP, KEY_EQUAL);
+      bindPractice(EDIT_BUTTON_PRACTICE_LOOP, KEY_Cl);
+      for (EditButton button :
+           {EDIT_BUTTON_PRACTICE_SPEED_DOWN, EDIT_BUTTON_PRACTICE_SPEED_UP}) {
+        m_EditMappingsDeviceInput.hold[button][0] =
+            DeviceInput(DEVICE_KEYBOARD, KEY_LSHIFT);
+        m_EditMappingsDeviceInput.hold[button][1] =
+            DeviceInput(DEVICE_KEYBOARD, KEY_RSHIFT);
+      }
+      // Only rate, playback speed, and repeat are shared with gameplay.
+      for (EditButton button :
+           {EDIT_BUTTON_PRACTICE_RATE_DOWN, EDIT_BUTTON_PRACTICE_RATE_UP,
+            EDIT_BUTTON_PRACTICE_SPEED_DOWN, EDIT_BUTTON_PRACTICE_SPEED_UP,
+            EDIT_BUTTON_PRACTICE_LOOP}) {
+        for (int slot = 0; slot < NUM_EDIT_TO_DEVICE_SLOTS; ++slot) {
+          m_PlayMappingsDeviceInput.button[button][slot] =
+              m_EditMappingsDeviceInput.button[button][slot];
+          m_PlayMappingsDeviceInput.hold[button][slot] =
+              m_EditMappingsDeviceInput.hold[button][slot];
+        }
+      }
+      bindPractice(EDIT_BUTTON_PLAY_SELECTION, KEY_ENTER);
+      m_EditMappingsDeviceInput.button[EDIT_BUTTON_SNAP_NEXT][0] =
+          DeviceInput(DEVICE_KEYBOARD, KEY_LEFT);
+      m_EditMappingsDeviceInput.button[EDIT_BUTTON_SNAP_PREV][0] =
+          DeviceInput(DEVICE_KEYBOARD, KEY_RIGHT);
+
       // F1 = Show help popup
       m_EditMappingsDeviceInput.button[EDIT_BUTTON_OPEN_INPUT_HELP][0] =
           DeviceInput(DEVICE_KEYBOARD, KEY_F1);
@@ -461,6 +507,7 @@ void ScreenEdit::InitEditMappings() {
       m_PlayMappingsMenuButton.button[EDIT_BUTTON_RETURN_TO_EDIT][1] =
           GAME_BUTTON_BACK;
       return;
+    }
     case EditMode_CourseMods:
       // Left/Right = Snap to Next/Prev
       m_EditMappingsDeviceInput.button[EDIT_BUTTON_SNAP_NEXT][0] =
@@ -1761,7 +1808,8 @@ void ScreenEdit::Init() {
   /*	The user will most likely switch into Step Timing after laying down
           some initial notes. It also throws off many people at first glance.
   */
-  if (m_pSong->IsStepsUsingDifferentTiming(m_pSteps)) {
+  if (EDIT_MODE == EditMode_Practice ||
+      m_pSong->IsStepsUsingDifferentTiming(m_pSteps)) {
     GAMESTATE->m_bIsUsingStepTiming = true;
   }
 
@@ -1907,7 +1955,10 @@ void ScreenEdit::Init() {
 
   m_textInputTips.SetName("EditHelp");
   m_textInputTips.LoadFromFont(THEME->GetPathF("ScreenEdit", "EditHelp"));
-  m_textInputTips.SetText(EDIT_HELP_TEXT);
+  m_textInputTips.SetText(
+      EDIT_MODE == EditMode_Practice
+          ? THEME->GetString("ScreenEdit", "PracticeHelpText")
+          : EDIT_HELP_TEXT);
   LOAD_ALL_COMMANDS_AND_SET_XY_AND_ON_COMMAND(m_textInputTips);
   this->AddChild(&m_textInputTips);
 
@@ -1920,7 +1971,11 @@ void ScreenEdit::Init() {
   m_textPlayRecordHelp.SetName("PlayRecordHelp");
   m_textPlayRecordHelp.LoadFromFont(
       THEME->GetPathF("ScreenEdit", "PlayRecordHelp"));
-  m_textPlayRecordHelp.SetText(PLAY_RECORD_HELP_TEXT);
+  m_textPlayRecordHelp.SetText(
+      EDIT_MODE == EditMode_Practice
+          ? THEME->GetString("ScreenEdit", "PracticePlayHelpText") + "\n" +
+                GetPracticeStatus()
+          : PLAY_RECORD_HELP_TEXT);
   LOAD_ALL_COMMANDS_AND_SET_XY_AND_ON_COMMAND(m_textPlayRecordHelp);
   this->AddChild(&m_textPlayRecordHelp);
 
@@ -2003,6 +2058,11 @@ void ScreenEdit::MakeFilteredMenuDef(const MenuDef* pDef, MenuDef& menu) {
   for (const MenuRowDef& r : pDef->rows) {
     // Don't add rows that aren't applicable to this edit mode.
     if (EDIT_MODE >= r.emShowIn) {
+      // Chart metadata is editable too; don't expose it in read-only practice.
+      if (EDIT_MODE == EditMode_Practice && pDef == &g_MainMenu &&
+          r.iRowCode == edit_steps_information) {
+        continue;
+      }
       menu.rows.push_back(r);
     }
   }
@@ -2140,7 +2200,10 @@ void ScreenEdit::Update(float fDeltaTime) {
                            1;
     if (GAMESTATE->m_pPlayerState[main_player_]->m_Position.m_fMusicSeconds >
         fStopAtSeconds) {
-      TransitionEditState((LOOP_ON_CHART_END ? STATE_PLAYING : STATE_EDITING));
+      const bool loop = EDIT_MODE == EditMode_Practice
+                            ? m_bPracticeLoop
+                            : LOOP_ON_CHART_END.GetValue();
+      TransitionEditState(loop ? STATE_PLAYING : STATE_EDITING);
     }
   }
 
@@ -2323,6 +2386,7 @@ void ScreenEdit::UpdateTextInfo() {
   switch (EDIT_MODE.GetValue()) {
     DEFAULT_FAIL(EDIT_MODE.GetValue());
     case EditMode_Practice:
+      sText += GetPracticeStatus() + "\n";
       break;
     case EditMode_CourseMods:
     case EditMode_Home:
@@ -2552,6 +2616,10 @@ bool ScreenEdit::Input(const InputEventPlus& input) {
   EditButton EditB = DeviceToEdit(input.DeviceI);
   if (EditB == EditButton_Invalid) {
     EditB = MenuButtonToEditButton(input.MenuI);
+  }
+
+  if (EDIT_MODE == EditMode_Practice && InputPractice(input, EditB)) {
+    return true;
   }
 
   if (EditB == EDIT_BUTTON_REMOVE_NOTE) {
@@ -3781,7 +3849,128 @@ bool ScreenEdit::InputRecordPaused(
   }
 }
 
+std::string ScreenEdit::GetPracticeStatus() const {
+  const PlayerOptions& options =
+      GAMESTATE->m_pPlayerState[main_player_]->m_PlayerOptions.GetStage();
+  std::string speed;
+  if (options.m_fTimeSpacing != 0) {
+    speed = ssprintf("C%.0f", options.m_fScrollBPM);
+  } else if (options.m_fMaxScrollBPM != 0) {
+    speed = ssprintf("M%.0f", options.m_fMaxScrollBPM);
+  } else {
+    speed = ssprintf("%.2fx", options.m_fScrollSpeed);
+  }
+  return ssprintf(
+      THEME->GetString("ScreenEdit", "PracticeStatusFormat").c_str(),
+      GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate, speed.c_str(),
+      m_PlayerStateEdit.m_PlayerOptions.GetSong().m_fScrollSpeed,
+      THEME->GetString(
+          "ScreenEdit", m_bPracticeLoop ? "PracticeLoopOn" : "PracticeLoopOff")
+          .c_str());
+}
+
+bool ScreenEdit::InputPractice(const InputEventPlus& input, EditButton EditB) {
+  // Called only for Practice Mode, before keys can reach the dance columns.
+  // Consume releases/repeats too, but change values only on the first press.
+  switch (EditB) {
+    case EDIT_BUTTON_PRACTICE_START:
+    case EDIT_BUTTON_PRACTICE_END:
+    case EDIT_BUTTON_PRACTICE_CLEAR:
+    case EDIT_BUTTON_PRACTICE_RATE_DOWN:
+    case EDIT_BUTTON_PRACTICE_RATE_UP:
+    case EDIT_BUTTON_PRACTICE_SPEED_DOWN:
+    case EDIT_BUTTON_PRACTICE_SPEED_UP:
+    case EDIT_BUTTON_PRACTICE_LOOP:
+      break;
+    default:
+      return false;
+  }
+  if (input.type != IET_FIRST_PRESS) {
+    return true;
+  }
+
+  switch (EditB) {
+    case EDIT_BUTTON_PRACTICE_START:
+    case EDIT_BUTTON_PRACTICE_END:
+      if (m_EditState == STATE_EDITING) {
+        HandleMainMenuChoice(
+            EditB == EDIT_BUTTON_PRACTICE_START ? set_selection_start
+                                               : set_selection_end);
+      }
+      break;
+    case EDIT_BUTTON_PRACTICE_CLEAR:
+      if (m_EditState == STATE_EDITING) {
+        m_NoteFieldEdit.m_iBeginMarker = m_NoteFieldEdit.m_iEndMarker = -1;
+        m_iShiftAnchor = -1;
+        m_soundMarker.Play(true);
+      }
+      break;
+    case EDIT_BUTTON_PRACTICE_RATE_DOWN:
+    case EDIT_BUTTON_PRACTICE_RATE_UP: {
+      const float delta =
+          EditB == EDIT_BUTTON_PRACTICE_RATE_UP ? 0.05f : -0.05f;
+      const float rate = std::clamp(
+          roundf((GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate + delta) *
+                 100.0f) /
+              100.0f,
+          0.25f, 2.0f);
+      SO_GROUP_ASSIGN(
+          GAMESTATE->m_SongOptions, ModsLevel_Stage, m_fMusicRate, rate);
+      if (m_EditState == STATE_PLAYING) {
+        RageSoundParams params = m_pSoundMusic->GetParams();
+        params.m_fSpeed = rate;
+        m_pSoundMusic->SetParams(params);
+      }
+      break;
+    }
+    case EDIT_BUTTON_PRACTICE_SPEED_DOWN:
+    case EDIT_BUTTON_PRACTICE_SPEED_UP: {
+      const float direction =
+          EditB == EDIT_BUTTON_PRACTICE_SPEED_UP ? 1.0f : -1.0f;
+      FOREACH_EnabledPlayer(pn) {
+        auto& group = GAMESTATE->m_pPlayerState[pn]->m_PlayerOptions;
+        const PlayerOptions& options = group.GetStage();
+        // Preserve the player's chosen X/C/M speed-mod type. C/M controls
+        // change in 25 BPM steps; X controls change in 0.25x steps.
+        if (options.m_fTimeSpacing != 0) {
+          const float speed = std::clamp(
+              options.m_fScrollBPM + direction * 25.0f, 25.0f, 2000.0f);
+          PO_GROUP_ASSIGN(group, ModsLevel_Stage, m_fScrollBPM, speed);
+        } else if (options.m_fMaxScrollBPM != 0) {
+          const float speed = std::clamp(
+              options.m_fMaxScrollBPM + direction * 25.0f, 25.0f, 2000.0f);
+          PO_GROUP_ASSIGN(group, ModsLevel_Stage, m_fMaxScrollBPM, speed);
+        } else {
+          const float speed = std::clamp(
+              options.m_fScrollSpeed + direction * 0.25f, 0.25f, 20.0f);
+          PO_GROUP_ASSIGN(group, ModsLevel_Stage, m_fScrollSpeed, speed);
+        }
+      }
+      break;
+    }
+    case EDIT_BUTTON_PRACTICE_LOOP:
+      m_bPracticeLoop = !m_bPracticeLoop;
+      break;
+    default:
+      break;
+  }
+
+  m_bTextInfoNeedsUpdate = true;
+  m_textPlayRecordHelp.SetText(
+      THEME->GetString("ScreenEdit", "PracticePlayHelpText") + "\n" +
+      GetPracticeStatus());
+  return true;
+}
+
 bool ScreenEdit::InputPlay(const InputEventPlus& input, EditButton EditB) {
+  // Keyboard transport must work even if Enter/Escape aren't mapped as
+  // gameplay menu buttons (or have been mapped to a dance column).
+  if (EDIT_MODE == EditMode_Practice && EditB == EDIT_BUTTON_RETURN_TO_EDIT) {
+    if (input.type == IET_FIRST_PRESS) {
+      TransitionEditState(STATE_EDITING);
+    }
+    return true;
+  }
   switch (input.type) {
     case IET_RELEASE:
     case IET_FIRST_PRESS:
@@ -3908,6 +4097,20 @@ void ScreenEdit::TransitionEditState(EditState em) {
       default:
         break;
     }
+  }
+
+  // Practice is read-only: automatic sync must not alter chart/song timing.
+  if (EDIT_MODE == EditMode_Practice) {
+    SO_GROUP_ASSIGN(
+        GAMESTATE->m_SongOptions, ModsLevel_Stage, m_AutosyncType,
+        AutosyncType_Off);
+    // The initial transition to editing happens before fonts are loaded.
+    if (em == STATE_PLAYING) {
+      m_textPlayRecordHelp.SetText(
+          THEME->GetString("ScreenEdit", "PracticePlayHelpText") + "\n" +
+          GetPracticeStatus());
+    }
+    m_bTextInfoNeedsUpdate = true;
   }
 
   // Set up player options for this mode. (EDITING uses m_PlayerStateEdit,
@@ -4073,8 +4276,9 @@ void ScreenEdit::ScrollTo(float fDestinationBeat) {
 
   SetBeat(fDestinationBeat);
 
-  // check to see if they're holding a button
-  for (int n = 0; n < NUM_EDIT_BUTTON_COLUMNS; n++) {
+  // Holding a column while navigating must never create notes in practice.
+  for (int n = 0;
+       EDIT_MODE != EditMode_Practice && n < NUM_EDIT_BUTTON_COLUMNS; n++) {
     int iCol = n;
 
     // Ctrl + number = input to right half
@@ -6957,6 +7161,16 @@ static const EditHelpLine g_EditHelpLines[] = {
     EditHelpLine("Play whole song", EDIT_BUTTON_PLAY_FROM_START),
     EditHelpLine("Record", EDIT_BUTTON_RECORD_SELECTION),
     EditHelpLine("Set selection", EDIT_BUTTON_LAY_SELECT),
+    EditHelpLine("Set selection start", EDIT_BUTTON_PRACTICE_START),
+    EditHelpLine("Set selection end", EDIT_BUTTON_PRACTICE_END),
+    EditHelpLine("Clear selection", EDIT_BUTTON_PRACTICE_CLEAR),
+    EditHelpLine(
+        "Change music rate", EDIT_BUTTON_PRACTICE_RATE_DOWN,
+        EDIT_BUTTON_PRACTICE_RATE_UP),
+    EditHelpLine(
+        "Change playback scroll speed", EDIT_BUTTON_PRACTICE_SPEED_DOWN,
+        EDIT_BUTTON_PRACTICE_SPEED_UP),
+    EditHelpLine("Toggle repeat selection", EDIT_BUTTON_PRACTICE_LOOP),
     EditHelpLine(
         "Next/prev steps of same StepsType", EDIT_BUTTON_OPEN_PREV_STEPS,
         EDIT_BUTTON_OPEN_NEXT_STEPS),

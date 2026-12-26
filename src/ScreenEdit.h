@@ -104,6 +104,16 @@ enum EditButton {
 
   EDIT_BUTTON_LAY_SELECT,
 
+  // Read-only practice controls (unmapped in normal Edit Mode).
+  EDIT_BUTTON_PRACTICE_START,
+  EDIT_BUTTON_PRACTICE_END,
+  EDIT_BUTTON_PRACTICE_CLEAR,
+  EDIT_BUTTON_PRACTICE_RATE_DOWN,
+  EDIT_BUTTON_PRACTICE_RATE_UP,
+  EDIT_BUTTON_PRACTICE_SPEED_DOWN,
+  EDIT_BUTTON_PRACTICE_SPEED_UP,
+  EDIT_BUTTON_PRACTICE_LOOP,
+
   EDIT_BUTTON_SCROLL_SPEED_UP,
   EDIT_BUTTON_SCROLL_SPEED_DOWN,
 
@@ -230,6 +240,8 @@ class ScreenEdit : public ScreenWithMenuElements {
   bool InputRecord(const InputEventPlus& input, EditButton EditB);
   bool InputRecordPaused(const InputEventPlus& input, EditButton EditB);
   bool InputPlay(const InputEventPlus& input, EditButton EditB);
+  bool InputPractice(const InputEventPlus& input, EditButton EditB);
+  std::string GetPracticeStatus() const;
   virtual void HandleMessage(const Message& msg);
   virtual void HandleScreenMessage(const ScreenMessage SM);
 
@@ -298,6 +310,7 @@ class ScreenEdit : public ScreenWithMenuElements {
   void DisplayTimingChangeMenu();
 
   EditState m_EditState;
+  bool m_bPracticeLoop = true;
 
   Song* m_pSong;
   Steps* m_pSteps;

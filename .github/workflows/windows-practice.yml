@@ -1,0 +1,44 @@
+name: Windows practice build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [practice-mode]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Windows build environment
+        uses: ./.github/actions/setup-env
+        with:
+          os: windows-2022
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build -A x64
+          -DWITH_FULL_RELEASE=OFF
+          -DWITH_NIGHTLY_RELEASE=ON
+          -DWITH_CLUB_FANTASTIC=OFF
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      # Use the project's install rules to include themes and runtime DLLs,
+      # not just the executable. ZIP avoids needing an installer to test.
+      - name: Package portable ZIP
+        run: cpack --config build/CPackConfig.cmake -C Release -G ZIP -B build/package
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ITGmania-practice-Windows-x64
+          path: build/package/*.zip
+          if-no-files-found: error
