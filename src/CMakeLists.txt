@@ -626,16 +626,10 @@ if(WITH_CLUB_FANTASTIC)
   endif()
 endif()
 
-add_executable(itgmania_unit_tests
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_high_score.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_main.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_msd.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_note_data.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ragefile.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_song_cache_binary.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_step_parity.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_steps_note_data.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_timing_data.cpp")
+file(GLOB ITGMANIA_UNIT_TEST_SRC CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp")
+
+add_executable(itgmania_unit_tests ${ITGMANIA_UNIT_TEST_SRC})
 
 target_link_libraries(itgmania_unit_tests
   PRIVATE itgmania_core GTest::gtest)
@@ -644,6 +638,10 @@ target_compile_definitions(itgmania_unit_tests
   PRIVATE ITGMANIA_SOURCE_DIR="${SM_ROOT_DIR}")
 
 sm_copy_runtime_libraries(itgmania_unit_tests)
+
+include(GoogleTest)
+gtest_discover_tests(itgmania_unit_tests
+  DISCOVERY_MODE PRE_TEST)
 
 add_custom_target(run-tests
   COMMAND $<TARGET_FILE:itgmania_unit_tests>
