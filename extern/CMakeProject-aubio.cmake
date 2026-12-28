@@ -1,28 +1,13 @@
 set(AUBIO_DIR "aubio/src")
 
-set(AUBIO_SRC "${AUBIO_DIR}/fvec.c"
-              "${AUBIO_DIR}/cvec.c"
-              "${AUBIO_DIR}/lvec.c"
-              "${AUBIO_DIR}/fmat.c"
-              "${AUBIO_DIR}/mathutils.c"
-              "${AUBIO_DIR}/musicutils.c"
-              "${AUBIO_DIR}/onset/onset.c"
-              "${AUBIO_DIR}/onset/peakpicker.c"
-              "${AUBIO_DIR}/spectral/awhitening.c"
-              "${AUBIO_DIR}/spectral/fft.c"
-              "${AUBIO_DIR}/spectral/ooura_fft8g.c"
-              "${AUBIO_DIR}/spectral/phasevoc.c"
-              "${AUBIO_DIR}/spectral/specdesc.c"
-              "${AUBIO_DIR}/spectral/statistics.c"
-              "${AUBIO_DIR}/temporal/biquad.c"
-              "${AUBIO_DIR}/temporal/filter.c"
-              "${AUBIO_DIR}/utils/hist.c"
-              "${AUBIO_DIR}/utils/log.c"
-              "${AUBIO_DIR}/utils/scale.c")
+file(GLOB AUBIO_SRC CONFIGURE_DEPENDS
+  "${AUBIO_DIR}/*.c"
+  "${AUBIO_DIR}/onset/*.c"
+  "${AUBIO_DIR}/spectral/*.c"
+  "${AUBIO_DIR}/temporal/*.c"
+  "${AUBIO_DIR}/utils/*.c")
 
-set(AUBIO_HPP "${AUBIO_DIR}/aubio.h"
-              "${AUBIO_DIR}/aubio_priv.h"
-              "${AUBIO_DIR}/types.h")
+file(GLOB_RECURSE AUBIO_HPP CONFIGURE_DEPENDS "${AUBIO_DIR}/*.h")
 
 source_group("" FILES ${AUBIO_SRC} ${AUBIO_HPP})
 
