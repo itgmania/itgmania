@@ -89,6 +89,27 @@ add_library(itgmania_core OBJECT
             ${SMDATA_ALL_FILES_SRC}
             ${SMDATA_ALL_FILES_HPP})
 
+target_precompile_headers(itgmania_core PRIVATE
+  <algorithm>
+  <array>
+  <cmath>
+  <cstdint>
+  <cstring>
+  <functional>
+  <map>
+  <memory>
+  <set>
+  <sstream>
+  <string>
+  <unordered_map>
+  <vector>)
+
+if(APPLE)
+  set(_sm_objcxx_files ${SMDATA_ALL_FILES_SRC})
+  list(FILTER _sm_objcxx_files INCLUDE REGEX "\\.mm$")
+  set_source_files_properties(${_sm_objcxx_files} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 add_executable("${SM_EXE_NAME}" ${SM_EXECUTABLE_OPTIONS}
                ${SM_ENTRYPOINT_SRC}
                ${SM_WINDOWS_RESOURCE_SRC})
