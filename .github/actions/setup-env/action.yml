@@ -108,6 +108,8 @@ runs:
         echo "CCACHE_DIR=${{ github.workspace }}/.ccache" >> "$GITHUB_ENV"
         echo "CCACHE_BASEDIR=${{ github.workspace }}" >> "$GITHUB_ENV"
         echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
+        echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
+        echo "CCACHE_PCH_EXTSUM=true" >> "$GITHUB_ENV"
         echo "CMAKE_FLAGS=${CMAKE_FLAGS:+$CMAKE_FLAGS }-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
         CCACHE_DIR="${{ github.workspace }}/.ccache" ccache -z
       shell: bash
