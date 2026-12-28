@@ -12,6 +12,10 @@ inputs:
     description: "Whether to install ccache"
     required: false
     default: "false"
+  ninja:
+    description: "Whether to use the Ninja generator on Linux and macOS"
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
@@ -24,6 +28,9 @@ runs:
         if [ "${{ inputs.ccache }}" = "true" ]; then
           sudo apt-get install -y ccache
         fi
+        if [ "${{ inputs.ninja }}" = "true" ]; then
+          sudo apt-get install -y ninja-build
+        fi
       shell: bash
 
     - name: Install macOS dependencies
@@ -32,6 +39,9 @@ runs:
         brew install nasm
         if [ "${{ inputs.ccache }}" = "true" ]; then
           brew install ccache
+        fi
+        if [ "${{ inputs.ninja }}" = "true" ]; then
+          brew install ninja
         fi
       shell: bash
 
@@ -54,6 +64,9 @@ runs:
     - name: Set CMake environment variables (Linux)
       if: runner.os == 'Linux'
       run: |
+        if [ "${{ inputs.ninja }}" = "true" ]; then
+          echo "CMAKE_FLAGS=-G Ninja" >> $GITHUB_ENV
+        fi
         echo "CMAKE_BUILD_FLAGS=--parallel $(nproc)" >> $GITHUB_ENV
         echo "ARTIFACT_PATH=build/ITGmania-*.tar.gz" >> $GITHUB_ENV
       shell: bash
@@ -65,7 +78,11 @@ runs:
         if [ -z "$ARCH" ]; then
           ARCH="arm64"
         fi
-        echo "CMAKE_FLAGS=-DCMAKE_OSX_ARCHITECTURES=${ARCH}" >> "$GITHUB_ENV"
+        CMAKE_FLAGS="-DCMAKE_OSX_ARCHITECTURES=${ARCH}"
+        if [ "${{ inputs.ninja }}" = "true" ]; then
+          CMAKE_FLAGS="-G Ninja ${CMAKE_FLAGS}"
+        fi
+        echo "CMAKE_FLAGS=${CMAKE_FLAGS}" >> "$GITHUB_ENV"
         echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> "$GITHUB_ENV"
         echo "ARTIFACT_PATH=build/ITGmania-*.dmg" >> "$GITHUB_ENV"
       shell: bash

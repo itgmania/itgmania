@@ -56,6 +56,7 @@ jobs:
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
           ccache: 'false'
+          ninja: 'true'
 
       - name: Configure nightly release
         if: github.ref_name == 'beta'
