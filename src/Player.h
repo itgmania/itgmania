@@ -250,6 +250,7 @@ class Player : public ActorFrame {
 
   bool send_judgment_and_combo_messages_;
   bool tick_holds_;
+  bool classic_lifts_;
   // This exists so that the board can be drawn underneath combo/judge. -Kyz
   bool drawing_notefield_board_;
 };
