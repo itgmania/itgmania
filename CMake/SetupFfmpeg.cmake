@@ -53,6 +53,12 @@ if(CMAKE_EXE_LINKER_FLAGS)
   list(APPEND FFMPEG_CONFIGURE "--extra-ldflags=${CMAKE_EXE_LINKER_FLAGS}")
 endif()
 
+# Use ITGmania's bundled extern/zlib so FFmpeg does not rely on an undeclared
+# system zlib installation.
+list(APPEND FFMPEG_CONFIGURE
+            "--extra-cflags=-I${SM_EXTERN_DIR}/zlib"
+            "--extra-ldflags=-L$<TARGET_FILE_DIR:zlib>")
+
 if(CMAKE_POSITION_INDEPENDENT_CODE)
   list(APPEND FFMPEG_CONFIGURE "--enable-pic")
 endif()
