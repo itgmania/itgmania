@@ -235,6 +235,7 @@ elseif(APPLE)
     target_compile_definitions(itgmania_core PUBLIC CPU_X86)
   elseif(_SM_APPLE_ARCH MATCHES "aarch64" OR _SM_APPLE_ARCH MATCHES "arm64")
     target_compile_definitions(itgmania_core PUBLIC CPU_AARCH64)
+    target_link_options(itgmania_core PUBLIC "LINKER:-segalign,0x8000")
   endif()
   set_target_properties(
     "${SM_EXE_NAME}"
