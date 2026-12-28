@@ -50,6 +50,7 @@ jobs:
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
           ccache: 'true'
+          ninja: 'true'
       - name: Configure
         run: cmake -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON ${{ env.CMAKE_FLAGS }}
       - name: Build
