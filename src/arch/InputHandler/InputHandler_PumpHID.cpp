@@ -323,6 +323,9 @@ uint32_t InputHandler_PumpHID::PumpHIDToLocalState(
 }
 
 void InputHandler_PumpHID::PushInputStateToEngine(std::uint32_t new_input) {
+  // All button changes in this HID report happened during the same read.
+  // Give them one timestamp so they cannot appear to be separate polls.
+  const RageTimer report_time;
   for (int i = 0; i < 32; i++) {
     bool pressed = (new_input & (1 << i));
 
@@ -330,7 +333,7 @@ void InputHandler_PumpHID::PushInputStateToEngine(std::uint32_t new_input) {
 
     // If we're in a thread, our timestamp is accurate.
     if (input_thread_.IsCreated()) {
-      di.ts_.Touch();
+      di.ts_ = report_time;
     }
 
     ButtonPressed(di);
