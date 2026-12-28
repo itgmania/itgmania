@@ -26,6 +26,7 @@ endfunction()
 
 function(disable_project_warnings projectName)
   if(NOT WITH_EXTERNAL_WARNINGS)
+    set_property(TARGET ${projectName} PROPERTY COMPILE_WARNING_AS_ERROR OFF)
     if(MSVC)
       target_compile_options(${projectName} PRIVATE "/W0")
     elseif(CMAKE_GENERATOR STREQUAL Xcode)

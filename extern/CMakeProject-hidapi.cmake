@@ -1,30 +1,22 @@
-set(HIDAPI_HPP "hidapi/hidapi/hidapi.h")
+set(BUILD_SHARED_LIBS OFF)
+set(HIDAPI_INSTALL_TARGETS OFF)
+set(HIDAPI_WITH_TESTS OFF)
+set(HIDAPI_WITH_LIBUSB OFF)
+set(HIDAPI_WITH_HIDRAW ON)
+set(HIDAPI_PRINT_VERSION OFF)
+set(HIDAPI_BUILD_PP_DATA_DUMP OFF)
+set(HIDAPI_BUILD_HIDTEST OFF)
 
-if(WIN32)
-    set(HIDAPI_SRC "hidapi/windows/hid.c" "hidapi/windows/hidapi_descriptor_reconstruct.c")
-	list(APPEND HIDAPI_HPP 
-			"hidapi/windows/hidapi_cfgmgr32.h"
-			"hidapi/windows/hidapi_descriptor_reconstruct.h"
-			"hidapi/windows/hidapi_hidclass.h"
-			"hidapi/windows/hidapi_hidpi.h"
-			"hidapi/windows/hidapi_hidsdi.h"
-			"hidapi/windows/hidapi_winapi.h")
-elseif(APPLE)
-	set(HIDAPI_SRC "hidapi/mac/hid.c")
-	list(APPEND HIDAPI_HPP 
-			"hidapi/mac/hidapi_darwin.h")
-else() #Unix
-	set(HIDAPI_SRC "hidapi/linux/hid.c")
-endif()
+add_subdirectory("hidapi")
 
-source_group("" FILES ${HIDAPI_SRC} ${HIDAPI_HPP})
-
-add_library("hidapi" STATIC ${HIDAPI_SRC} ${HIDAPI_HPP})
-
-set_property(TARGET "hidapi" PROPERTY FOLDER "External Libraries")
+get_target_property(_hidapi_target hidapi::hidapi ALIASED_TARGET)
+set_property(TARGET "${_hidapi_target}" PROPERTY FOLDER "External Libraries")
+disable_project_warnings("${_hidapi_target}")
 
 if(MSVC)
-  target_compile_definitions("hidapi" PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_compile_definitions("${_hidapi_target}" PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
-target_include_directories("hidapi" PUBLIC "hidapi/hidapi")
+if(NOT TARGET hidapi)
+  add_library(hidapi ALIAS "${_hidapi_target}")
+endif()

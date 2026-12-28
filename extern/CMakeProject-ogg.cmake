@@ -1,9 +1,9 @@
-set(OGG_SRC "ogg/src/bitwise.c"
-            "ogg/src/framing.c")
+configure_file("config.ogg.types.in.h" "ogg/ogg/config_types.h")
 
-set(OGG_HPP "ogg/ogg/config_types.h"
-            "ogg/include/ogg/ogg.h"
-            "ogg/include/ogg/os_types.h")
+file(GLOB OGG_SRC CONFIGURE_DEPENDS "ogg/src/*.c")
+file(GLOB OGG_HPP CONFIGURE_DEPENDS "ogg/include/ogg/*.h")
+list(APPEND OGG_HPP "${CMAKE_CURRENT_BINARY_DIR}/ogg/ogg/config_types.h")
+list(REMOVE_DUPLICATES OGG_HPP)
 
 source_group("Source Files" FILES ${OGG_SRC})
 source_group("Header Files" FILES ${OGG_HPP})
@@ -18,5 +18,3 @@ target_include_directories("ogg" PUBLIC
   "ogg/include"
   "${CMAKE_CURRENT_BINARY_DIR}/ogg"
 )
-
-configure_file("config.ogg.types.in.h" "ogg/ogg/config_types.h")
