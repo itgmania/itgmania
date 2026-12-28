@@ -52,15 +52,27 @@ static void Version() {
       "build %s\nCompile Date: %s @ %s", ::sm_version_git_hash, version_date,
       version_time);
 
-  AllocConsole();
-  freopen("CONOUT$", "wb", stdout);
-  freopen("CONOUT$", "wb", stderr);
-
-  fprintf(
-      stdout, "Version Information:\n%s %s\n", product_id.c_str(),
-      version.c_str());
-  fprintf(stdout, "Press any key to exit.");
-  _getch();
+  bool has_console = GetConsoleWindow() != nullptr;
+  bool allocated_console = false;
+  if (!has_console) {
+    has_console = AttachConsole(ATTACH_PARENT_PROCESS) != FALSE;
+    if (!has_console) {
+      allocated_console = AllocConsole() != FALSE;
+      has_console = allocated_console;
+    }
+  }
+  if (has_console && freopen("CONOUT$", "w", stdout) != nullptr) {
+    fprintf(
+        stdout, "Version Information:\n%s %s\n", product_id.c_str(),
+        version.c_str());
+    if (allocated_console) {
+      fprintf(stdout, "Press any key to exit.\n");
+      std::ignore = _getch();
+    }
+  }
+  if (allocated_console) {
+    FreeConsole();
+  }
 #endif  // WIN32
 }
 
