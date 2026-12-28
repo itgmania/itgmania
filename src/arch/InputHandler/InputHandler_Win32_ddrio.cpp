@@ -318,6 +318,8 @@ void InputHandler_Win32_ddrio::InputThreadMain() {
 }
 
 void InputHandler_Win32_ddrio::PushInputState(uint32_t new_input) {
+  // All changes in this pad read share the same observation time.
+  const RageTimer report_time;
   for (int i = 0; i < 32; i++) {
     bool pressed = (new_input & (1 << i));
 
@@ -326,7 +328,7 @@ void InputHandler_Win32_ddrio::PushInputState(uint32_t new_input) {
 
     // If we're in a thread, our timestamp is accurate.
     if (input_thread_.IsCreated()) {
-      di.ts_.Touch();
+      di.ts_ = report_time;
     }
 
     ButtonPressed(di);
