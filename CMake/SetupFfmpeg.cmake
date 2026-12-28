@@ -1,3 +1,19 @@
+set(SM_FFMPEG_CACHE_DIR "" CACHE PATH "Optional directory to reuse or populate prebuilt FFmpeg libraries and headers.")
+if(SM_FFMPEG_CACHE_DIR)
+  get_filename_component(_SM_FFMPEG_CACHE_ABS "${SM_FFMPEG_CACHE_DIR}" ABSOLUTE)
+  if(EXISTS "${_SM_FFMPEG_CACHE_ABS}/lib/libavformat.a"
+     AND EXISTS "${_SM_FFMPEG_CACHE_ABS}/lib/libavcodec.a"
+     AND EXISTS "${_SM_FFMPEG_CACHE_ABS}/lib/libswscale.a"
+     AND EXISTS "${_SM_FFMPEG_CACHE_ABS}/lib/libavutil.a"
+     AND EXISTS "${_SM_FFMPEG_CACHE_ABS}/include/libavformat/avformat.h")
+    message(STATUS "Using cached FFmpeg build from ${_SM_FFMPEG_CACHE_ABS}")
+    add_custom_target("ffmpeg")
+    set(SM_FFMPEG_LIB "${_SM_FFMPEG_CACHE_ABS}/lib")
+    set(SM_FFMPEG_INCLUDE "${_SM_FFMPEG_CACHE_ABS}/include")
+    return()
+  endif()
+endif()
+
 set(SM_FFMPEG_SRC_DIR "${SM_EXTERN_DIR}/ffmpeg")
 set(SM_FFMPEG_CONFIGURE_EXE "${SM_FFMPEG_SRC_DIR}/configure")
 
@@ -91,7 +107,13 @@ if(CMAKE_GENERATOR STREQUAL "Xcode" OR CMAKE_GENERATOR MATCHES "Ninja")
 else()
   list(APPEND SM_FFMPEG_MAKE $(MAKE))
 endif()
-list(APPEND SM_FFMPEG_MAKE "&&" "make" "DESTDIR=./dest" "install")
+if(SM_FFMPEG_CACHE_DIR)
+  list(APPEND SM_FFMPEG_MAKE "&&" "make" "DESTDIR=${_SM_FFMPEG_CACHE_ABS}" "install")
+  set(_SM_FFMPEG_BYPRODUCT_DIR "${_SM_FFMPEG_CACHE_ABS}")
+else()
+  list(APPEND SM_FFMPEG_MAKE "&&" "make" "DESTDIR=./dest" "install")
+  set(_SM_FFMPEG_BYPRODUCT_DIR "<BINARY_DIR>/dest")
+endif()
 
 externalproject_add("ffmpeg"
                     SOURCE_DIR "${SM_FFMPEG_SRC_DIR}"
@@ -101,11 +123,16 @@ externalproject_add("ffmpeg"
                     INSTALL_COMMAND ""
                     TEST_COMMAND ""
                     BUILD_BYPRODUCTS
-                      "<BINARY_DIR>/dest/lib/libavformat.a"
-                      "<BINARY_DIR>/dest/lib/libavcodec.a"
-                      "<BINARY_DIR>/dest/lib/libswscale.a"
-                      "<BINARY_DIR>/dest/lib/libavutil.a")
+                      "${_SM_FFMPEG_BYPRODUCT_DIR}/lib/libavformat.a"
+                      "${_SM_FFMPEG_BYPRODUCT_DIR}/lib/libavcodec.a"
+                      "${_SM_FFMPEG_BYPRODUCT_DIR}/lib/libswscale.a"
+                      "${_SM_FFMPEG_BYPRODUCT_DIR}/lib/libavutil.a")
 
-externalproject_get_property("ffmpeg" BINARY_DIR)
-set(SM_FFMPEG_LIB ${BINARY_DIR}/dest/lib)
-set(SM_FFMPEG_INCLUDE ${BINARY_DIR}/dest/include)
+if(SM_FFMPEG_CACHE_DIR)
+  set(SM_FFMPEG_LIB "${_SM_FFMPEG_CACHE_ABS}/lib")
+  set(SM_FFMPEG_INCLUDE "${_SM_FFMPEG_CACHE_ABS}/include")
+else()
+  externalproject_get_property("ffmpeg" BINARY_DIR)
+  set(SM_FFMPEG_LIB ${BINARY_DIR}/dest/lib)
+  set(SM_FFMPEG_INCLUDE ${BINARY_DIR}/dest/include)
+endif()
