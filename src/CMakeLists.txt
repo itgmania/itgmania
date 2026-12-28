@@ -104,6 +104,10 @@ target_precompile_headers(itgmania_core PRIVATE
   <unordered_map>
   <vector>)
 
+# Allow ccache to cache GCC compilations that use precompiled headers.
+target_compile_options(itgmania_core PRIVATE
+  $<$<CXX_COMPILER_ID:GNU>:-fpch-preprocess>)
+
 if(APPLE)
   set(_sm_objcxx_files ${SMDATA_ALL_FILES_SRC})
   list(FILTER _sm_objcxx_files INCLUDE REGEX "\\.mm$")
