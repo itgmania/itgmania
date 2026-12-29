@@ -83,6 +83,9 @@ void ScreenSyncOverlay::UpdateText() {
   if (GAMESTATE->song_options_.GetCurrent().assist_clap_) {
     vs.push_back("Assist Clap");
   }
+  if (GAMESTATE->song_options_.GetCurrent().assist_metronome_) {
+    vs.push_back("Assist Metronome");
+  }
 
   AutosyncType type = GAMESTATE->song_options_.GetCurrent().autosync_type_;
   switch (type) {
