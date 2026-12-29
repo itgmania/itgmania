@@ -16,7 +16,7 @@ workflows:
         - 'microsoft/setup-msbuild@v3.0.0'
     '.github/workflows/ffmpeg-w32.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/download-artifact@v7'
+        - 'actions/download-artifact@v8'
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/release.yml':
         - 'actions/attest@v4.2.2'
@@ -44,9 +44,9 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/download-artifact@v7':
-        ref: 'v7'
-        commit: 'sha1-37930b1c2abaa49bbe596cd826c3c89aef350131'
+    'actions/download-artifact@v8':
+        ref: 'v8'
+        commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
         owner_id: 44036562
         repo_id: 192626254
     'actions/upload-artifact@v7.0.2':
