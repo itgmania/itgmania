@@ -369,14 +369,20 @@ void NoteField::ensure_note_displays_have_skin() {
         std::pair<std::string, NoteDisplayCols*>(note_skin_lower, bad_idea));
   }
 
+  NOTESKIN->ValidateNoteSkinName(note_skin_lower);
   MakeLower(note_skin_lower);
   std::map<std::string, NoteDisplayCols*>::iterator it =
       note_displays_.find(note_skin_lower);
+  if (it == note_displays_.end()) {
+    CacheNoteSkin(note_skin_lower);
+    it = note_displays_.find(note_skin_lower);
+  }
   ASSERT_M(
       it != note_displays_.end(),
       ssprintf(
           "iterator != note_displays_.end() [sNoteSkinLower = %s]",
           note_skin_lower.c_str()));
+  cur_display_ = it->second;
   memset(displays_, 0, sizeof(displays_));
   FOREACH_EnabledPlayer(pn) {
     note_skin_lower =
@@ -396,8 +402,13 @@ void NoteField::ensure_note_displays_have_skin() {
           std::pair<std::string, NoteDisplayCols*>(note_skin_lower, bad_idea));
     }
 
+    NOTESKIN->ValidateNoteSkinName(note_skin_lower);
     MakeLower(note_skin_lower);
     it = note_displays_.find(note_skin_lower);
+    if (it == note_displays_.end()) {
+      CacheNoteSkin(note_skin_lower);
+      it = note_displays_.find(note_skin_lower);
+    }
     ASSERT_M(it != note_displays_.end(), note_skin_lower);
     displays_[pn] = it->second;
   }
