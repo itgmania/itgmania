@@ -35,11 +35,6 @@ static Preference<bool> g_bNeverBoostAppPriority(
 
 static Preference<int> g_iQuitAfterIdleSeconds("QuitAfterIdleSeconds", 0);
 
-/* experimental: force a specific update rate. This prevents big  animation
- * jumps on frame skips. 0 to disable. */
-static Preference<float> g_fConstantUpdateDeltaSeconds(
-    "ConstantUpdateDeltaSeconds", 0);
-
 void HandleInputEvents(float delta_time);
 
 static float g_fUpdateRate = 1;
@@ -48,29 +43,6 @@ void GameLoop::SetUpdateRate(float update_rate) { g_fUpdateRate = update_rate; }
 float GameLoop::GetUpdateRate() { return g_fUpdateRate; }
 
 void GameLoop::ResetInputIdleTimer() { g_LastInputTimer.Touch(); }
-
-static void CheckGameLoopTimerSkips(float delta_time) {
-  static int last_fps = 0;
-  int this_fps = DISPLAY->GetFPS();
-
-  /* If vsync is on, and we have a solid framerate (vsync == refresh and we've
-   * sustained this for at least one second), we expect the amount of time for
-   * the last frame to be 1/FPS. */
-  if (this_fps != DISPLAY->GetActualVideoModeParams().rate_ ||
-      this_fps != last_fps) {
-    last_fps = this_fps;
-    return;
-  }
-
-  const float expected_time = 1.0f / this_fps;
-  const float difference = delta_time - expected_time;
-  if (std::abs(difference) > 0.002f && std::abs(difference) < 0.100f) {
-    LOG->Trace(
-        "GameLoop timer skip: %i FPS, expected %.3f, got %.3f (%.3f "
-        "difference)",
-        this_fps, expected_time, delta_time, difference);
-  }
-}
 
 static bool ChangeAppPri() {
   if (g_bNeverBoostAppPriority.Get()) {
@@ -237,20 +209,7 @@ void DoChangeGame() {
 }  // namespace
 
 void GameLoop::UpdateAllButDraw() {
-  // If the constant update delta is set, use that value. Otherwise, use the
-  // delta time from the gameplay timer.
-  float delta_time = (g_fConstantUpdateDeltaSeconds > 0)
-                         ? g_fConstantUpdateDeltaSeconds
-                         : g_GameplayTimer.GetDeltaTime();
-
-  // Use a static boolean to check the preference once per game launch.
-  // This is a rarely used debug feature, so we try to skip it if possible.
-  static bool log_skips = PREFSMAN->log_skips_;
-  if (log_skips) {
-    CheckGameLoopTimerSkips(delta_time);
-  }
-
-  delta_time *= g_fUpdateRate;
+  const float delta_time = g_GameplayTimer.GetDeltaTime() * g_fUpdateRate;
 
   // Update SOUNDMAN early (before any RageSound::GetPosition calls), to flush
   // position data.
