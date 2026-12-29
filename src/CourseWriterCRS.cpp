@@ -251,7 +251,7 @@ bool CourseWriterCRS::WriteSongSelectCourseEntry(
                  {'\\', ':', ';', '#', ',', '='}));
     song_select_params.push_back(ssprintf("ARTIST=%s", artist_names.c_str()));
   }
-  if (entry.song_criteria_.use_song_allowed_list_ &&
+  if (entry.song_criteria_.use_song_genre_allowed_list_ &&
       entry.song_criteria_.song_genre_allowed_list_.size() > 0) {
     std::string genre_names = join(
         ",", SmEscape(
