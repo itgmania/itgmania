@@ -65,7 +65,13 @@ For the first setup, you will want to run this command:
 
 Replace {YourGeneratorHere} with one of the generator choices from `cmake --help`.
 
-If you are building on Windows and expecting your final executable to be able to run on Windows XP, append an additional parameter `-T "v140_xp"` (or `-T "v120_xp"`, depending on which version of Visual Studio you have installed) to your command line.
+For Windows 7 compatibility, use the `windows-7` configure preset. It selects the MSVC v143 toolset by default:
+
+`cmake --preset windows-7`
+
+In CMake GUI, select the **Windows (MSVC v143; Windows 7 compatible)** preset. To use the Visual Studio default toolset instead, select **Windows (default MSVC toolset)** or run `cmake --preset windows-default`. These presets use separate build directories because CMake does not support changing a build tree's toolset after its initial configuration. Both presets use the Visual Studio 2026 generator and require a CMake version that supports that generator.
+
+The v143 preset requires the MSVC v143 compiler to be installed. In Visual Studio Installer, modify the Visual Studio installation and install **MSVC v143 - VS 2022 C++ x64/x86 build tools (Latest)** under **Individual components** (or install the Visual Studio 2022 C++ build tools). Then configure again. The preset selects the toolset but does not install it.
 
 If any cmake project file changes, you can just run `cmake .. && cmake ..` to get up to date.
 If this by itself doesn't work, you may have to clean the cmake cache.
@@ -78,11 +84,11 @@ utilize `CXXFLAGS` or any appropriate variable.
 
 #### CMake GUI
 
-For those that use the GUI to work with cmake, you need to specify where the source code is and where the binaries will be built.
-The first one, counter-intuitively, is actually the parent directory of this one: the main ITGmania directory.
-The second one for building can be this directory.
+For those that use the GUI to work with cmake, specify the main ITGmania directory as the source directory. For Visual Studio 2026, choose the **Windows (MSVC v143; Windows 7 compatible)** configure preset for the default Windows 7-compatible toolset, or **Windows (default MSVC toolset)** to opt out. The presets select their own build directories.
 
-Upon setting the source and build directories, you should `Configure` the build.
+If you are not using a preset, the build directory can be this directory.
+
+After selecting a preset (or setting the source and build directories manually), `Configure` the build.
 If no errors show up, you can hit `Generate` until none of the rows on the GUI are red.
 
 If the cmake project file changes, you can just generate the build to get up to date.
