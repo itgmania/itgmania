@@ -1,7 +1,7 @@
 ITGmania, as of 2024/09/20, is now licensed under the GPLv3, or
-(at your option) any later version.. See LICENSE for the full license text.
+(at your option) any later version. See LICENSE for the full license text.
 
-The contents of the file below this line are the still the same as before
+The contents of the file below this line are still the same as before
 that date.
 
 ******************************************************************************
@@ -151,5 +151,5 @@ projects.
 * zlib: under the zlib license
 
 When building a full release with all the libraries above, the resulting
-binares are probably some frankensteinish Apache-2.0/GPLv2/GPLv3/zlib
+binaries are probably some frankensteinish Apache-2.0/GPLv2/GPLv3/zlib
 monstrosity. Please don't sue us! :)

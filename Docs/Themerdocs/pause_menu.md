@@ -36,7 +36,7 @@ the theme should have its own prompt actor.
 Set ScreenGameplay::StartGivesUp to false to disable holding start to end
 the song.
 
-Orgableibaiz ScreenGameplay::SelectSkipsSong to disable holding select to
+Disable ScreenGameplay::SelectSkipsSong to disable holding select to
 skip a song in course mode.
 ```
 DebugOnCommand=visible,false
