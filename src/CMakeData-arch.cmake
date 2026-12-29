@@ -259,7 +259,6 @@ if(WIN32)
               "arch/InputHandler/InputHandler_DirectInputHelper.cpp"
               "arch/InputHandler/InputHandler_Win32_MIDI.cpp"
               "arch/InputHandler/InputHandler_Win32_Para.cpp"
-              "arch/InputHandler/InputHandler_Win32_Pump.cpp"
               "arch/InputHandler/InputHandler_Win32_RTIO.cpp"
               "arch/InputHandler/InputHandler_Win32_ddrio.cpp")
   list(APPEND SMDATA_ARCH_INPUT_HPP
@@ -267,7 +266,6 @@ if(WIN32)
               "arch/InputHandler/InputHandler_DirectInputHelper.h"
               "arch/InputHandler/InputHandler_Win32_MIDI.h"
               "arch/InputHandler/InputHandler_Win32_Para.h"
-              "arch/InputHandler/InputHandler_Win32_Pump.h"
               "arch/InputHandler/InputHandler_Win32_RTIO.h"
               "arch/InputHandler/InputHandler_Win32_ddrio.h")
   if(NOT MSVC)
@@ -289,13 +287,11 @@ else() # Unix/Linux
                 "arch/InputHandler/LinuxInputManager.cpp"
                 "arch/InputHandler/InputHandler_Linux_Joystick.cpp"
                 "arch/InputHandler/InputHandler_Linux_Event.cpp"
-                "arch/InputHandler/InputHandler_Linux_PIUIO.cpp"
                 "arch/InputHandler/InputHandler_SextetStream.cpp")
     list(APPEND SMDATA_ARCH_INPUT_SRC
                 "arch/InputHandler/LinuxInputManager.h"
                 "arch/InputHandler/InputHandler_Linux_Joystick.h"
                 "arch/InputHandler/InputHandler_Linux_Event.h"
-                "arch/InputHandler/InputHandler_Linux_PIUIO.h"
                 "arch/InputHandler/InputHandler_SextetStream.h")
   endif()
   list(APPEND SMDATA_ARCH_INPUT_SRC "arch/InputHandler/InputHandler_X11.cpp")
