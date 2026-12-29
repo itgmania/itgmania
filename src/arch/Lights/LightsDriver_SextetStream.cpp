@@ -106,7 +106,7 @@ REGISTER_LIGHTS_DRIVER_CLASS(SextetStreamToFile);
 #if defined(_WIN32)
 #define DEFAULT_OUTPUT_FILENAME "\\\\.\\pipe\\StepMania-Lights-SextetStream"
 #else
-#define DEFAULT_OUTPUT_FILENAME "Data/StepMania-Lights-SextetStream.out"
+#define DEFAULT_OUTPUT_FILENAME "Save/StepMania-Lights-SextetStream.out"
 #endif
 static Preference<std::string> g_sSextetStreamOutputFilename(
     "SextetStreamOutputFilename", DEFAULT_OUTPUT_FILENAME);

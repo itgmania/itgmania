@@ -39,15 +39,15 @@ We assume that `$SM` is the root StepMania directory.
 In `Preferences.ini`, set:
 
     LightsDriver=SextetStreamToFile
-    SextetStreamOutputFilename=Data/StepMania-Lights-SextetStream.out
+    SextetStreamOutputFilename=Save/StepMania-Lights-SextetStream.out
 
 Create the FIFO:
 
-    mkfifo "$SM/Data/StepMania-Lights-SextetStream.out"
+    mkfifo "$SM/Save/StepMania-Lights-SextetStream.out"
 
 Run the test stdin-based lighting program, using the FIFO as input:
 
-    ./SextetStreamStdinTest.pl < "$SM/Data/StepMania-Lights-SextetStream.out"
+    ./SextetStreamStdinTest.pl < "$SM/Save/StepMania-Lights-SextetStream.out"
 
 While the lighting program is running, start StepMania. (When using the
 test lighting program, windowed mode may be needed to keep the program
@@ -62,7 +62,7 @@ If you have a microcontroller running firmware that understands the
 SextetStream protocol, you can use `socat` as the lighting program to
 pipe the data directly to the device via a serial port:
 
-    socat "$SM/Data/StepMania-Lights-SextetStream.out" /dev/ttyUSB0,raw,echo=0,b115200
+    socat "$SM/Save/StepMania-Lights-SextetStream.out" /dev/ttyUSB0,raw,echo=0,b115200
 
 Substitute your actual serial port device for `/dev/ttyUSB0` and the
 actual port speed for `115200`. (But note that running at too low a
