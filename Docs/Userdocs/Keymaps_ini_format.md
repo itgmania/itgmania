@@ -1,6 +1,6 @@
 # Overview
 
-The Keymaps.ini file tells StepMania how the keys on the keyboard or other
+The Keymaps.ini file tells ITGmania how the keys on the keyboard or other
 input devices are mapped.  Other input devices are referred to as joysticks
 for convenience.
 
@@ -11,7 +11,7 @@ prevents mapping keys through the Config Key/Joy Mappings screen.
 ## Location
 Windows: `%APPDATA%/ITGmania/Save/Keymaps.ini`
 Linux: `~/.itgmania/Save/Keymaps.ini`
-macOS: `~/Library/Preferences/ITGmania/Keymaps.ini`
+macOS: `~/Library/Application Support/ITGmania/Save/Keymaps.ini`
 
 
 ## Structure
@@ -32,7 +32,7 @@ sign is the key, and everything after the equals sign is the value.
 In this example, ```2_Start``` is the key, and ```Joy1_B8:Key_space``` is
 the value.
 
-StepMania uses the key to store which player the button is for, and the name
+ITGmania uses the key to store which player the button is for, and the name
 of the button.  ```2_Start``` is the Start button for Player 2.
 
 The value is a colon separated list of keyboard or joystick keys that map to
@@ -53,7 +53,7 @@ If you have a malfunctioning device that is preventing using menus, or a
 broken keymap, you can reset to the default mapping by holding F3 and
 pressing P.  You should find the Automap Joysticks option in the Advanced
 Input Options screen and turn it off so that your custom mapping doesn't get
-overwritten when StepMania sees different devices connected.
+overwritten when ITGmania sees different devices connected.
 
 
 # Example

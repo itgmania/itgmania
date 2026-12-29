@@ -1,20 +1,20 @@
 ITGmania Command Line Arguments
 ================================================================================
 Pass all arguments with --. For example, version would be entered as --version.
-stepmania --version
+itgmania --version
 
-Passing package files to StepMania on the command line will install them:
-stepmania moonlight.smzip
+Passing package files to ITGmania on the command line will install them:
+itgmania moonlight.smzip
 ================================================================================
 [GameState]
 * player
 usage: --player=1
 Joins in the specified player. Can also pass --player=2 at the same time, if
-desired. However, SM5 does not support more than two players, so don't go past 2.
+desired. However, ITGmania does not support more than two players, so don't go past 2.
 
 * mode
 usage: --mode=
-Applys a GameCommand to all players if valid.
+Applies a GameCommand to all players if valid.
 --------------------------------------------------------------------------------
 [PrefsManager]
 * Type
@@ -27,6 +27,10 @@ usage: --ExportLuaInformation
 Exports Lua.xml using the current theme (and anything it falls back on)
 for reference.
 
+* game
+usage: --game=dance
+Sets the current game type.
+
 * theme
 usage: --theme=default | --theme="theme with spaces"
 Sets the current theme.
@@ -34,6 +38,14 @@ Sets the current theme.
 * language
 usage: --language=en
 Sets the current language.
+
+* lua-debugger
+usage: --lua-debugger | --lua-debugger=0.0.0.0:8173
+Starts the Lua debugger server (defaults to localhost:8173). See Docs/LuaDebugging.md.
+
+* lua-debugger-paused
+usage: --lua-debugger-paused
+Pauses at the first Lua execution when --lua-debugger is enabled.
 
 * version
 usage: --version
