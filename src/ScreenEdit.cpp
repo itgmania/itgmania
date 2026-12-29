@@ -4702,9 +4702,11 @@ void ScreenEdit::HandleScreenMessage(const ScreenMessage sm) {
     if (!ScreenMiniMenu::cancelled_) {
       HandleAdjustSyncMenuChoice(ScreenMiniMenu::last_row_code_);
     }
-  } else if (sm == SM_BackFromDifficultyMeterChange) {
+  } else if (
+      sm == SM_BackFromDifficultyMeterChange &&
+      !ScreenTextEntry::cancelled_last_) {
     int i = StringToInt(ScreenTextEntry::last_answer_);
-    GAMESTATE->cur_steps_[PLAYER_1]->SetMeter(i);
+    GAMESTATE->cur_steps_[PLAYER_1]->SetMeter(std::max(i, 1));
     SetDirty(true);
   } else if (
       sm == SM_BackFromBeat0Change && !ScreenTextEntry::cancelled_last_) {
