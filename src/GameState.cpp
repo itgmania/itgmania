@@ -1933,6 +1933,13 @@ void GameState::GetAllUsedNoteSkins(std::vector<std::string>& out) const {
         if (!po.note_skin_.empty()) {
           out.push_back(po.note_skin_);
         }
+        for (const Attack& a : e.attacks_) {
+          PlayerOptions attack_po;
+          attack_po.FromString(a.modifiers_);
+          if (!attack_po.note_skin_.empty()) {
+            out.push_back(attack_po.note_skin_);
+          }
+        }
       }
     }
   }

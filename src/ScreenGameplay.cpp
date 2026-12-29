@@ -1008,29 +1008,12 @@ bool ScreenGameplay::IsLastSong() {
 }
 
 void ScreenGameplay::SetupSong(int song_index) {
+  // Update every enabled player's Current options (clearing expired attacks
+  // from the previous song and applying start_second_ == 0 course NoteSkin
+  // modifiers) before loading any Player/NoteField, because
+  // NoteField::ensure_note_displays_have_skin() inspects every enabled
+  // player's Current NoteSkin.
   FOREACH_EnabledPlayerInfo(player_info_, pi) {
-    /* This is the first beat that can be changed without it being visible.
-     * Until we draw for the first time, any beat can be changed. */
-    pi->GetPlayerState()->last_drawn_beat_ = -100;
-
-    Steps* steps = pi->steps_queue_[song_index];
-    GAMESTATE->cur_steps_[pi->GetStepsAndTrailIndex()].Set(steps);
-
-    /* Load new NoteData into Player. Do this before
-     * RebuildPlayerOptionsFromActiveAttacks or else transform mods will get
-     * propagated to GAMESTATE->m_pPlayerOptions too early and be double-applied
-     * to the NoteData:
-     * once in Player::Load, then again in Player::ApplyActiveAttacks.
-     * This is very bad for transforms like AddMines.
-     */
-    NoteData original_note_data;
-    steps->GetNoteData(original_note_data);
-
-    const Style* style = GAMESTATE->GetCurrentStyle(pi->pn_);
-    NoteData transformed;
-    style->GetTransformedNoteDataForStyle(
-        pi->GetStepsAndTrailIndex(), original_note_data, transformed);
-
     // HACK: Apply NoteSkins from global course options. Do this before
     // Player::Load, since it needs to know which note skin to load.
     pi->GetPlayerState()->mods_to_apply_.clear();
@@ -1055,6 +1038,30 @@ void ScreenGameplay::SetupSong(int song_index) {
      * from Song-level options. The current NoteSkin could have changed
      * because of an attack ending. */
     pi->GetPlayerState()->Update(0);
+  }
+
+  FOREACH_EnabledPlayerInfo(player_info_, pi) {
+    /* This is the first beat that can be changed without it being visible.
+     * Until we draw for the first time, any beat can be changed. */
+    pi->GetPlayerState()->last_drawn_beat_ = -100;
+
+    Steps* steps = pi->steps_queue_[song_index];
+    GAMESTATE->cur_steps_[pi->GetStepsAndTrailIndex()].Set(steps);
+
+    /* Load new NoteData into Player. Do this before
+     * RebuildPlayerOptionsFromActiveAttacks or else transform mods will get
+     * propagated to GAMESTATE->m_pPlayerOptions too early and be double-applied
+     * to the NoteData:
+     * once in Player::Load, then again in Player::ApplyActiveAttacks.
+     * This is very bad for transforms like AddMines.
+     */
+    NoteData original_note_data;
+    steps->GetNoteData(original_note_data);
+
+    const Style* style = GAMESTATE->GetCurrentStyle(pi->pn_);
+    NoteData transformed;
+    style->GetTransformedNoteDataForStyle(
+        pi->GetStepsAndTrailIndex(), original_note_data, transformed);
 
     // load auto keysounds
     NoteData auto_keysound_nd;
