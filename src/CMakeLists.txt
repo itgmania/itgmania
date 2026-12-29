@@ -562,8 +562,6 @@ if(WIN32)
     install(FILES "${SM_PROGRAM_DIR}/${_ffmpeg_dll}"
             DESTINATION "${SM_FULL_INSTALLATION_PATH}")
   endforeach()
-  install(FILES "${SM_PROGRAM_DIR}/parallel_lights_io.dll"
-          DESTINATION "${SM_FULL_INSTALLATION_PATH}")
   install(FILES "${SM_PROGRAM_DIR}/ITGmania.vdi"
           DESTINATION "${SM_FULL_INSTALLATION_PATH}")
 elseif(APPLE)
