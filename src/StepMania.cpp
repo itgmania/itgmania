@@ -1142,6 +1142,9 @@ bool HandleGlobalInputs(const InputEventPlus& input) {
       StepMania::InsertCoin();
       return false;  // Attract needs to know because it goes to TitleMenu on >
                      // 1 credit
+    case GAME_BUTTON_CLEAR:
+      StepMania::ClearCredits();
+      return true;
     default:
       break;
   }

@@ -28,6 +28,7 @@ enum GameButton {
   GAME_BUTTON_BACK,
   GAME_BUTTON_RESTART,
   GAME_BUTTON_COIN,     /**< Insert a coin to play. */
+  GAME_BUTTON_CLEAR,    /**< Clear credits currently in the machine */
   GAME_BUTTON_OPERATOR, /**< Access the operator menu. */
   GAME_BUTTON_EFFECT_UP,
   GAME_BUTTON_EFFECT_DOWN,

@@ -1146,6 +1146,7 @@ static const InputScheme::GameButtonInfo g_CommonGameButtonInfo[] = {
     {"Back", GAME_BUTTON_BACK},
     {"Restart", GAME_BUTTON_RESTART},
     {"Coin", GAME_BUTTON_COIN},
+    {"Clear", GAME_BUTTON_CLEAR},
     {"Operator", GAME_BUTTON_OPERATOR},
     {"EffectUp", GAME_BUTTON_EFFECT_UP},
     {"EffectDown", GAME_BUTTON_EFFECT_DOWN},

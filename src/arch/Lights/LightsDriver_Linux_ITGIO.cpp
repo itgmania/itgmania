@@ -42,6 +42,7 @@ const int player1_lights[] = {
     -1,  // GAME_BUTTON_BACK
     -1,  // GAME_BUTTON_RESTART
     -1,  // GAME_BUTTON_COIN
+    -1,  // GAME_BUTTON_CLEAR
     -1,  // GAME_BUTTON_OPERATOR
     -1,  // GAME_BUTTON_EFFECT_UP
     -1,  // GAME_BUTTON_EFFECT_DOWN
@@ -76,6 +77,7 @@ const int player2_lights[] = {
     -1,  // GAME_BUTTON_BACK
     -1,  // GAME_BUTTON_RESTART
     -1,  // GAME_BUTTON_COIN
+    -1,  // GAME_BUTTON_CLEAR
     -1,  // GAME_BUTTON_OPERATOR
     -1,  // GAME_BUTTON_EFFECT_UP
     -1,  // GAME_BUTTON_EFFECT_DOWN
