@@ -42,6 +42,8 @@ REGISTER_INPUT_HANDLER_CLASS2(DirectInput, DInput);
 
 static std::vector<DIDevice> Devices;
 static std::vector<XIDevice> XDevices;
+static std::vector<GUID> g_lastSeenJoystickGuids;
+static std::vector<GUID> g_currentJoystickGuids;
 
 // Number of joysticks found:
 static int g_iNumJoysticks;
@@ -257,9 +259,10 @@ static void CheckForDirectInputDebugMode() {
   }
 }
 
-static BOOL CALLBACK
-CountDevicesCallback(const DIDEVICEINSTANCE* did_instance, void* context) {
-  (*(int*)context)++;
+static BOOL CALLBACK CollectJoystickGuidsCallback(
+    const DIDEVICEINSTANCE* did_instance, void* context) {
+  static_cast<std::vector<GUID>*>(context)->push_back(
+      did_instance->guidInstance);
   return DIENUM_CONTINUE;
 }
 
@@ -271,14 +274,30 @@ static int GetNumHidDevices() {
   return i;
 }
 
-static int GetNumJoysticksSlow() {
-  int count = 0;
+static void GetJoystickGuidsSlow(std::vector<GUID>& guids) {
+  guids.clear();
   HRESULT hr = g_dinput->EnumDevices(
-      DI8DEVCLASS_GAMECTRL, CountDevicesCallback, &count, DIEDFL_ATTACHEDONLY);
+      DI8DEVCLASS_GAMECTRL, CollectJoystickGuidsCallback, &guids,
+      DIEDFL_ATTACHEDONLY);
   if (hr != DI_OK) {
     LOG->Warn(hr_ssprintf(hr, "g_dinput->EnumDevices").c_str());
   }
-  return count;
+}
+
+static bool JoystickGUIDComparator(
+    const std::vector<GUID>& first, const std::vector<GUID>& second) {
+  if (first.size() != second.size()) {
+    return false;
+  }
+
+  for (const GUID& guid : first) {
+    if (std::find_if(second.begin(), second.end(), [&guid](const GUID& other) {
+          return IsEqualGUID(guid, other);
+        }) == second.end()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 InputHandler_DInput::InputHandler_DInput() {
@@ -287,6 +306,7 @@ InputHandler_DInput::InputHandler_DInput() {
   CheckForDirectInputDebugMode();
 
   shutdown_ = false;
+  polling_for_joystick_changes_ = false;
   g_iNumJoysticks = 0;
 
   // find xinput joysticks first
@@ -364,8 +384,9 @@ InputHandler_DInput::InputHandler_DInput() {
   }
 
   last_seen_num_hid_devices_ = GetNumHidDevices();
-  num_times_left_to_poll_for_joysticks_changed_ = 0;
-  last_seen_num_joysticks_ = GetNumJoysticksSlow();
+  GetJoystickGuidsSlow(g_lastSeenJoystickGuids);
+  hid_device_poll_time_ = std::chrono::steady_clock::now();
+  GraphicsWindow::ConsumeDeviceChangeNotification();
 
   StartThread();
 }
@@ -1002,51 +1023,17 @@ void InputHandler_DInput::Update() {
   InputHandler::UpdateTimer();
 }
 
-const float POLL_FOR_JOYSTICK_CHANGES_LENGTH_SECONDS = 15.0f;
-const float POLL_FOR_JOYSTICK_CHANGES_EVERY_SECONDS = 0.25f;
-
 bool InputHandler_DInput::DevicesChanged() {
-  /* GetNumJoysticksSlow() blocks DirectInput for a while even if called from a
-   * different thread, so we can't poll with it. GetNumHidDevices() is fast,
-   * but sometimes the DirectInput joysticks haven't updated by  the time the
-   * HID registry value changes. So, poll using GetNumHidDevices(). When that
-   * changes, poll using GetNumJoysticksSlow() for a little while to give
-   * DirectInput time to catch up. On this XP machine (which? -aj), it takes
-   * 2-10 DirectInput polls (0.5-2.5 seconds) to catch a newly installed device
-   * after the registry value changes, and catches non-new plugged/unplugged
-   * devices on the first DirectInputPoll. Note that this "poll for N seconds"
-   * method will not work if the Add New Hardware wizard halts device
-   * installation to wait for a driver. Most of the joysticks people would want
-   * to use don't prompt for a driver though, and the wizard adds them pretty
-   * quickly. */
-
-  int old_num_hid_devices = last_seen_num_hid_devices_;
-  last_seen_num_hid_devices_ = GetNumHidDevices();
-  if (old_num_hid_devices != last_seen_num_hid_devices_) {
-    LOG->Warn("HID devices changes");
-    num_times_left_to_poll_for_joysticks_changed_ =
-        (int)(POLL_FOR_JOYSTICK_CHANGES_LENGTH_SECONDS /
-              POLL_FOR_JOYSTICK_CHANGES_EVERY_SECONDS);
+  if (!GraphicsWindow::ConsumeDeviceChangeNotification()) {
+    return false;
   }
 
-  if (num_times_left_to_poll_for_joysticks_changed_ > 0) {
-    static RageTimer timer_poll_joysticks;
-    if (timer_poll_joysticks.Ago() >= POLL_FOR_JOYSTICK_CHANGES_EVERY_SECONDS) {
-      num_times_left_to_poll_for_joysticks_changed_--;
-      timer_poll_joysticks.Touch();
-      LOG->Warn("polling for joystick changes");
-
-      int old_num_joysticks = last_seen_num_joysticks_;
-      last_seen_num_joysticks_ = GetNumJoysticksSlow();
-      if (old_num_joysticks != last_seen_num_joysticks_) {
-        LOG->Warn("joysticks changed");
-        num_times_left_to_poll_for_joysticks_changed_ = 0;
-        return true;
-      }
-    }
+  GetJoystickGuidsSlow(g_currentJoystickGuids);
+  if (JoystickGUIDComparator(g_currentJoystickGuids, g_lastSeenJoystickGuids)) {
+    return false;
   }
-
-  return false;
+  g_currentJoystickGuids.swap(g_lastSeenJoystickGuids);
+  return true;
 }
 
 void InputHandler_DInput::InputThreadMain() {

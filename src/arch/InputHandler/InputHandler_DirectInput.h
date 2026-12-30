@@ -1,6 +1,7 @@
 #ifndef INPUTHANDLER_DIRECTINPUT_H
 #define INPUTHANDLER_DIRECTINPUT_H
 
+#include <chrono>
 #include <vector>
 
 #include "InputHandler.h"
@@ -25,9 +26,8 @@ class InputHandler_DInput : public InputHandler {
   bool shutdown_;
 
   int last_seen_num_hid_devices_;  // This changes first on plug/unplug
-  int num_times_left_to_poll_for_joysticks_changed_;
-  int last_seen_num_joysticks_;  // This changes sometime after
-                                 // last_seen_num_hid_devices_
+  std::chrono::steady_clock::time_point hid_device_poll_time_;
+  bool polling_for_joystick_changes_;
 
   void UpdatePolled(DIDevice& device, const RageTimer& tm);
   void UpdateBuffered(DIDevice& device, const RageTimer& tm);
