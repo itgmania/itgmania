@@ -100,7 +100,7 @@ struct HighScore {
 
   // Getters and setters for player attributes (routine mode)
   std::string GetPlayerGuid(const PlayerNumber& pn) const {
-    if (!routine_data_ || pn < 0 || pn >= NUM_PLAYERS) {
+    if (!routine_data_ || pn < 0 || pn >= kNumPlayers) {
       return "";
     }
     return (*routine_data_)[pn].player_guid_;
@@ -168,7 +168,7 @@ struct HighScore {
     }
   };
 
-  using RoutineData = std::array<RoutinePlayerData, NUM_PLAYERS>;
+  using RoutineData = std::array<RoutinePlayerData, kNumPlayers>;
 
   struct RoutineDataPtr {
     std::unique_ptr<RoutineData> ptr_;

@@ -20,7 +20,7 @@
 
 namespace {
 
-std::filesystem::path g_scratch_dir;
+std::filesystem::path scratch_dir;
 
 void InitTestEnvironment(const std::string& argv0) {
   LUA = new LuaManager;
@@ -29,11 +29,12 @@ void InitTestEnvironment(const std::string& argv0) {
 
   FILEMAN = new RageFileManager(argv0);
 
-  g_scratch_dir = std::filesystem::path(RageFileManagerUtil::sDirOfExecutable) /
-                  "unit_test_scratch";
+  scratch_dir =
+      std::filesystem::path(RageFileManagerUtil::g_dir_of_executable) /
+      "unit_test_scratch";
   std::error_code ec;
-  std::filesystem::remove_all(g_scratch_dir, ec);
-  std::filesystem::create_directories(g_scratch_dir);
+  std::filesystem::remove_all(scratch_dir, ec);
+  std::filesystem::create_directories(scratch_dir);
 
   const std::string src_root = ITGMANIA_SOURCE_DIR;
   ASSERT_M(
@@ -44,7 +45,7 @@ void InitTestEnvironment(const std::string& argv0) {
   FILEMAN->Mount("dirro", src_root + "/Themes/_fallback", "/Themes/_fallback");
   FILEMAN->Mount("dirro", src_root + "/Scripts", "/Scripts");
   FILEMAN->Mount("dirro", src_root + "/Data", "/Data");
-  FILEMAN->Mount("dir", g_scratch_dir.generic_string(), "/");
+  FILEMAN->Mount("dir", scratch_dir.generic_string(), "/");
 
   PREFSMAN = new PrefsManager;
   MESSAGEMAN = new MessageManager;
@@ -70,7 +71,7 @@ void ShutdownTestEnvironment() {
   RageUtil::SafeDelete(LUA);
 
   std::error_code ec;
-  std::filesystem::remove_all(g_scratch_dir, ec);
+  std::filesystem::remove_all(scratch_dir, ec);
 }
 
 TEST(TestEnvironment, FallbackThemeAndSingletonsLoaded) {

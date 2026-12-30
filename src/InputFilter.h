@@ -151,7 +151,7 @@ class InputFilter {
   float GetMouseWheel() { return mouse_coords_.z_; }
 
   PadSensorState* getFullSensorState(PlayerNumber pn) {
-    if (pn < NUM_PLAYERS) {
+    if (pn < kNumPlayers) {
       return &sensors_[pn];
     }
     return nullptr;
@@ -173,8 +173,8 @@ class InputFilter {
   MouseCoordinates mouse_coords_;
 
   // debug sensors.
-  PadSensorState sensors_[NUM_PLAYERS];
-  std::atomic<bool> pending_sensor_states_[NUM_PLAYERS][NUM_PadPanel]
+  PadSensorState sensors_[kNumPlayers];
+  std::atomic<bool> pending_sensor_states_[kNumPlayers][NUM_PadPanel]
                                           [NUM_PadSensor] = {};
   std::atomic<bool> sensor_update_pending_{false};
 

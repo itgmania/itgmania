@@ -30,12 +30,12 @@ REGISTER_INPUT_HANDLER_CLASS(SnekConfig);
 REGISTER_AUTODETECT_INPUT_HANDLER_CLASS(SnekConfig);
 
 namespace {
-Preference<bool> g_bSnekSensorDebugging("SnekSensorDebugging", true);
+Preference<bool> snek_sensor_debugging("SnekSensorDebugging", true);
 
 // arrow buttons are disabled on the firmware side during debugging in this
 // version onward (v0.4) otherwise during debugging UP and RIGHT may blink (as
 // they are responses from the foot pcb)
-constexpr char SNEK_FIXED_OUTPUTS_BUILD_DATE[] = "20260302";
+constexpr char kSnekFixedOutputsBuildDate[] = "20260302";
 
 // extract the std::string from a response packet
 std::string GetSnekVersion(
@@ -69,8 +69,8 @@ bool SupportsSensorDebugging(const std::string& version) {
     }
 
     if (valid_date) {
-      return version.compare(
-                 start, date_length, SNEK_FIXED_OUTPUTS_BUILD_DATE) >= 0;
+      return version.compare(start, date_length, kSnekFixedOutputsBuildDate) >=
+             0;
     }
   }
 
@@ -80,7 +80,7 @@ bool SupportsSensorDebugging(const std::string& version) {
 
 // this is the bit position of the response, mapped to the panel number it
 // matches to.
-static constexpr SnekBitMapping sensorBitMappingDance[] = {
+static constexpr SnekBitMapping kSensorBitMappingDance[] = {
     {14, PLAYER_2, PadPanel_Up},    {15, PLAYER_1, PadPanel_Up},
     {16, PLAYER_1, PadPanel_Left},  {17, PLAYER_2, PadPanel_Left},
     {18, PLAYER_1, PadPanel_Down},  {19, PLAYER_2, PadPanel_Down},
@@ -180,7 +180,7 @@ void InputHandler_SnekConfig::BroadcastFullSensorStateHelper(
 }
 
 void InputHandler_SnekConfig::StartSensorDebugging() {
-  if (!g_bSnekSensorDebugging || !sensor_debugging_supported_ ||
+  if (!snek_sensor_debugging || !sensor_debugging_supported_ ||
       !IsConnected() || debug_thread_ != nullptr) {
     return;
   }
@@ -223,7 +223,7 @@ void InputHandler_SnekConfig::InputThreadMain() {
 
       // walk through only the bits are are interested in (via the sensor
       // mapping)
-      for (const auto& mapping : sensorBitMappingDance) {
+      for (const auto& mapping : kSensorBitMappingDance) {
         const uint32_t mask = 1u << mapping.bit_position_;
 
         if ((changed & mask) == 0) {

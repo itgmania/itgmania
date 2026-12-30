@@ -140,7 +140,7 @@ TEST_F(StepsNoteDataTest, EmptyNotesTagClearsNoteData) {
 
   NoteData nd;
   nd.SetNumTracks(4);
-  nd.SetTapNote(0, 0, TAP_ORIGINAL_TAP);
+  nd.SetTapNote(0, 0, tap_original_tap);
   ASSERT_FALSE(nd.IsEmpty());
 
   steps->GetNoteData(nd);

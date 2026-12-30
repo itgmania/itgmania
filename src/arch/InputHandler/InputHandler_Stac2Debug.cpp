@@ -19,7 +19,7 @@ constexpr uint8_t kConfigInterface = 1;
 constexpr uint8_t kOutputReport = 0x11;
 constexpr uint8_t kInputReport = 0x12;
 
-Preference<bool> g_bStac2SensorDebugging("Stac2SensorDebugging", true);
+Preference<bool> stac2_sensor_debugging("Stac2SensorDebugging", true);
 
 struct SensorBitMapping {
   PadPanel panel;
@@ -115,7 +115,7 @@ void InputHandler_Stac2Debug::GetDevicesAndDescriptions(
 }
 
 void InputHandler_Stac2Debug::StartSensorDebugging() {
-  if (!g_bStac2SensorDebugging || debug_thread_ != nullptr) {
+  if (!stac2_sensor_debugging || debug_thread_ != nullptr) {
     return;
   }
 

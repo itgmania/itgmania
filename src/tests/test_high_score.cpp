@@ -92,7 +92,7 @@ TEST(HighScoreTest, DefaultState) {
   EXPECT_TRUE(hs.IsEmpty());
   EXPECT_EQ(hs.GetPlayerGuid(PLAYER_1), "");
   EXPECT_EQ(hs.GetPlayerGuid(PLAYER_2), "");
-  EXPECT_EQ(hs.GetPlayerGuid(PLAYER_INVALID), "");
+  EXPECT_EQ(hs.GetPlayerGuid(kPlayerInvalid), "");
 
   HighScore other;
   EXPECT_EQ(hs, other);

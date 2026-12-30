@@ -9,19 +9,19 @@
 #include "SubscriptionManager.h"
 #include "global.h"
 
-static SubscriptionManager<IPreference> m_Subscribers;
+static SubscriptionManager<IPreference> subscribers;
 
 IPreference::IPreference(const std::string& name, PreferenceType type)
     : name_(name),
       do_not_write_(type == PreferenceType::Deprecated),
       immutable_(type == PreferenceType::Immutable) {
-  m_Subscribers.Subscribe(this);
+  subscribers.Subscribe(this);
 }
 
-IPreference::~IPreference() { m_Subscribers.Unsubscribe(this); }
+IPreference::~IPreference() { subscribers.Unsubscribe(this); }
 
 IPreference* IPreference::GetPreferenceByName(const std::string& name) {
-  for (IPreference* p : *m_Subscribers.subscribers_) {
+  for (IPreference* p : *subscribers.subscribers_) {
     if (!CompareNoCase(p->GetName(), name)) {
       return p;
     }
@@ -31,7 +31,7 @@ IPreference* IPreference::GetPreferenceByName(const std::string& name) {
 }
 
 void IPreference::LoadAllDefaults() {
-  for (IPreference* p : *m_Subscribers.subscribers_) {
+  for (IPreference* p : *subscribers.subscribers_) {
     p->LoadDefault();
   }
 }
@@ -39,13 +39,13 @@ void IPreference::LoadAllDefaults() {
 void IPreference::ReadAllPrefsFromSection(
     const IniFile::Section* section, bool is_static) {
   ASSERT(section != nullptr);
-  for (IPreference* p : *m_Subscribers.subscribers_) {
+  for (IPreference* p : *subscribers.subscribers_) {
     p->ReadFrom(section, is_static);
   }
 }
 
 void IPreference::SavePrefsToSection(IniFile::Section* section) {
-  for (IPreference* p : *m_Subscribers.subscribers_) {
+  for (IPreference* p : *subscribers.subscribers_) {
     p->WriteTo(section);
   }
 }
@@ -54,7 +54,7 @@ void IPreference::ReadAllDefaultsFromSection(const IniFile::Section* section) {
   if (section == nullptr) {
     return;
   }
-  for (IPreference* p : *m_Subscribers.subscribers_) {
+  for (IPreference* p : *subscribers.subscribers_) {
     p->ReadDefaultFrom(section);
   }
 }

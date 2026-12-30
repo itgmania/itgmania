@@ -17,22 +17,22 @@ TEST(NoteDataTest, SetTapNoteMonotonicOutOfOrderOverwriteErase) {
   nd.SetNumTracks(4);
 
   // Monotonic append fast-path.
-  nd.SetTapNote(0, 0, TAP_ORIGINAL_TAP);
-  nd.SetTapNote(0, 48, TAP_ORIGINAL_MINE);
-  nd.SetTapNote(0, 96, TAP_ORIGINAL_LIFT);
+  nd.SetTapNote(0, 0, tap_original_tap);
+  nd.SetTapNote(0, 48, tap_original_mine);
+  nd.SetTapNote(0, 96, tap_original_lift);
 
   // Out-of-order insert.
-  nd.SetTapNote(0, 24, TAP_ORIGINAL_FAKE);
+  nd.SetTapNote(0, 24, tap_original_fake);
 
   // Negative rows ignored.
-  nd.SetTapNote(0, -1, TAP_ORIGINAL_TAP);
+  nd.SetTapNote(0, -1, tap_original_tap);
 
   // Overwrite existing row.
-  nd.SetTapNote(0, 48, TAP_ORIGINAL_TAP);
+  nd.SetTapNote(0, 48, tap_original_tap);
 
   // Erase existing & non-existing rows.
-  nd.SetTapNote(0, 96, TAP_EMPTY);
-  nd.SetTapNote(0, 192, TAP_EMPTY);
+  nd.SetTapNote(0, 96, tap_empty);
+  nd.SetTapNote(0, 192, tap_empty);
 
   std::vector<std::pair<int, TapNoteType>> actual;
   for (auto it = nd.begin(0); it != nd.end(0); ++it) {
@@ -50,9 +50,9 @@ TEST(NoteDataTest, AddHoldNoteAndClearRangeSplitsHold) {
   NoteData nd;
   nd.SetNumTracks(4);
 
-  nd.SetTapNote(1, 24, TAP_ORIGINAL_TAP);
-  nd.SetTapNote(1, 96, TAP_ORIGINAL_TAP);
-  nd.AddHoldNote(1, 0, 96, TAP_ORIGINAL_HOLD_HEAD);
+  nd.SetTapNote(1, 24, tap_original_tap);
+  nd.SetTapNote(1, 96, tap_original_tap);
+  nd.AddHoldNote(1, 0, 96, tap_original_hold_head);
 
   // Taps underneath and at end_row should be cleared.
   EXPECT_EQ(nd.GetTapNote(1, 0).type_, TapNoteType_HoldHead);
@@ -73,10 +73,10 @@ TEST(NoteDataTest, BulkRemovalsAndRangeTransforms) {
   nd.SetNumTracks(4);
   for (int i = 0; i < 100; ++i) {
     int row = i * 12;
-    nd.SetTapNote(0, row, TAP_ORIGINAL_TAP);
-    nd.SetTapNote(1, row, TAP_ORIGINAL_MINE);
-    nd.SetTapNote(2, row, TAP_ORIGINAL_AUTO_KEYSOUND);
-    nd.SetTapNote(3, row, TAP_ORIGINAL_FAKE);
+    nd.SetTapNote(0, row, tap_original_tap);
+    nd.SetTapNote(1, row, tap_original_mine);
+    nd.SetTapNote(2, row, tap_original_auto_keysound);
+    nd.SetTapNote(3, row, tap_original_fake);
   }
 
   // RemoveMines in sub-range [240, 480).
@@ -91,7 +91,7 @@ TEST(NoteDataTest, BulkRemovalsAndRangeTransforms) {
   NoteData fakes_test = nd;
   TimingData td;
   td.AddSegment(FakeSegment(120, 1.0f));  // 1 beat = rows [120, 168) are fake
-  NoteDataUtil::RemoveFakes(fakes_test, td, 0, MAX_NOTE_ROW);
+  NoteDataUtil::RemoveFakes(fakes_test, td, 0, kMaxNoteRow);
   EXPECT_TRUE(fakes_test.IsTrackEmpty(3));
   EXPECT_EQ(fakes_test.GetTapNote(0, 108).type_, TapNoteType_Tap);
   EXPECT_EQ(fakes_test.GetTapNote(0, 120).type_, TapNoteType_Empty);
@@ -100,7 +100,7 @@ TEST(NoteDataTest, BulkRemovalsAndRangeTransforms) {
 
   // Little keeps only quarter-note rows (row % 48 == 0).
   NoteData little_test = nd;
-  NoteDataUtil::Little(little_test, 0, MAX_NOTE_ROW);
+  NoteDataUtil::Little(little_test, 0, kMaxNoteRow);
   EXPECT_EQ(little_test.GetTapNote(0, 0).type_, TapNoteType_Tap);
   EXPECT_EQ(little_test.GetTapNote(0, 12).type_, TapNoteType_Empty);
   EXPECT_EQ(little_test.GetTapNote(0, 48).type_, TapNoteType_Tap);
@@ -126,17 +126,16 @@ TEST(NoteDataTest, AllTracksIteratorSurvivesTurnMirrorAndCopy) {
   // Give tracks very different note counts so mirror forces vector reallocation
   // when CopyAll() runs (matching course attacks like Energizer in Driven).
   for (int i = 0; i < 64; ++i) {
-    nd.SetTapNote(0, i * 12, TAP_ORIGINAL_TAP);
+    nd.SetTapNote(0, i * 12, tap_original_tap);
   }
-  nd.AddHoldNote(3, 0, 48, TAP_ORIGINAL_HOLD_HEAD);
+  nd.AddHoldNote(3, 0, 48, tap_original_hold_head);
 
   // Also test copy-construction: a temporary copy must not steal or receive
   // parent ATIs.
   NoteData::all_tracks_iterator iter =
-      nd.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
+      nd.GetTapNoteRangeAllTracks(0, kMaxNoteRow);
   NoteData::all_tracks_const_iterator citer =
-      static_cast<const NoteData&>(nd).GetTapNoteRangeAllTracks(
-          0, MAX_NOTE_ROW);
+      static_cast<const NoteData&>(nd).GetTapNoteRangeAllTracks(0, kMaxNoteRow);
 
   {
     NoteData temp_copy(nd);
@@ -178,12 +177,12 @@ TEST(NoteDataTest, AllTracksIteratorSurvivesSwapBackwardsAndScaleRegion) {
   NoteData nd;
   nd.SetNumTracks(4);
   for (int i = 0; i < 32; ++i) {
-    nd.SetTapNote(0, i * 24, TAP_ORIGINAL_TAP);
+    nd.SetTapNote(0, i * 24, tap_original_tap);
   }
-  nd.SetTapNote(2, 0, TAP_ORIGINAL_TAP);
+  nd.SetTapNote(2, 0, tap_original_tap);
 
   NoteData::all_tracks_iterator iter =
-      nd.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
+      nd.GetTapNoteRangeAllTracks(0, kMaxNoteRow);
 
   // Backwards() uses NoteData::swap() + RevalidateATIs().
   NoteDataUtil::Backwards(nd);

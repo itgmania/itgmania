@@ -12,10 +12,10 @@ class TimingData;
 
 namespace StepParity {
 
-constexpr int INVALID_COLUMN = -1;
+constexpr int kInvalidColumn = -1;
 // Currently we only support 4-panel and 8-panel layouts. StepParity.cpp uses
 // 8-bit column masks that assume MAX_COLUMNS <= 8.
-constexpr int MAX_COLUMNS = 8;
+constexpr int kMaxColumns = 8;
 
 enum Foot {
   Foot_None = 0,
@@ -27,12 +27,12 @@ enum Foot {
   Foot_Invalid
 };
 
-constexpr std::array<Foot, 4> ALL_FEET = {
+constexpr std::array<Foot, 4> kAllFeet = {
     Foot_LeftHeel, Foot_LeftToe, Foot_RightHeel, Foot_RightToe};
 
 // Maps each foot part to the other part of the same foot
 // (e.g. OTHER_PART_OF_FOOT[Foot_LeftHeel] == Foot_LeftToe).
-constexpr std::array<Foot, NUM_Foot> OTHER_PART_OF_FOOT = {
+constexpr std::array<Foot, NUM_Foot> kOtherPartOfFoot = {
     Foot_None, Foot_LeftToe, Foot_LeftHeel, Foot_RightToe, Foot_RightHeel};
 
 struct StagePoint {
@@ -45,19 +45,19 @@ struct StagePoint {
 /// GetStageLayout().
 struct StageLayout {
   int column_count_ = 0;
-  std::array<StagePoint, MAX_COLUMNS> columns_ = {};
+  std::array<StagePoint, kMaxColumns> columns_ = {};
   std::vector<int> up_arrows_;
   std::vector<int> down_arrows_;
   std::vector<int> side_arrows_;
 
   StagePoint averagePoint(int left_index, int right_index) const {
-    if (left_index == INVALID_COLUMN && right_index == INVALID_COLUMN) {
+    if (left_index == kInvalidColumn && right_index == kInvalidColumn) {
       return {0.0f, 0.0f};
     }
-    if (left_index == INVALID_COLUMN) {
+    if (left_index == kInvalidColumn) {
       return columns_[right_index];
     }
-    if (right_index == INVALID_COLUMN) {
+    if (right_index == kInvalidColumn) {
       return columns_[left_index];
     }
     return {
@@ -76,10 +76,10 @@ struct StageLayout {
 
 /// @brief Solved foot placement for a single note row, consumed by TechCounts.
 struct Row {
-  std::array<Foot, MAX_COLUMNS> columns_ = {};
+  std::array<Foot, kMaxColumns> columns_ = {};
   std::array<int8_t, NUM_Foot> where_the_feet_are_ = {
-      INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN,
-      INVALID_COLUMN};
+      kInvalidColumn, kInvalidColumn, kInvalidColumn, kInvalidColumn,
+      kInvalidColumn};
   float second_ = 0.0f;
   float beat_ = 0.0f;
   int note_count_ = 0;
