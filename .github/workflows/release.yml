@@ -7,8 +7,8 @@ on:
       - '**.md'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_name == 'beta' }}
+  group: ${{ github.workflow }}-${{ github.ref_name == 'release' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref_name == 'release' }}
 
 name: Release
 
