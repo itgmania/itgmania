@@ -92,6 +92,12 @@ class HttpRequestFuture {
  public:
   HttpRequestFuture(ix::HttpRequestArgsPtr& args) : args_(args) {};
 
+  void Cancel() {
+    if (args_) {
+      args_->cancel = true;
+    }
+  }
+
   static int Collect(lua_State* L);
   static int Cancel(lua_State* L);
 
@@ -191,6 +197,7 @@ class NetworkManager {
   NetworkManager();
   ~NetworkManager();
 
+  bool IsHttpEnabled() const { return http_enabled_.Get(); }
   bool IsUrlAllowed(const std::string& url);
   HttpRequestFuturePtr HttpRequest(const HttpRequestArgs& args);
   WebSocketHandlePtr WebSocket(const WebSocketArgs& args);
