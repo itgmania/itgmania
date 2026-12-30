@@ -2,6 +2,7 @@
 #define MUSIC_WHEEL_ITEM_H
 
 #include <string>
+#include <vector>
 
 #include "AutoActor.h"
 #include "BitmapText.h"
@@ -73,6 +74,7 @@ struct MusicWheelItemData : public WheelItemBaseData {
         song_(nullptr),
         group_(nullptr),
         flags_(),
+        pinned_meter_(-1),
         section_count_(0),
         parent_section_(""),
         label_(""),
@@ -82,10 +84,16 @@ struct MusicWheelItemData : public WheelItemBaseData {
       Course* course, Group* group, RageColor color, int section_count,
       std::string parent_section = "");
 
+  bool IsPinned() const;
+  void GetPinnedStepsList(std::vector<Steps*>& out) const;
+
   Course* course_;
   Song* song_;
   Group* group_;
   WheelNotifyIcon::Flags flags_;
+
+  // for pinned entries in SORT_METER
+  int pinned_meter_;
 
   // for TYPE_SECTION
   int section_count_;
