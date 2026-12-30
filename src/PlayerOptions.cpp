@@ -775,6 +775,15 @@ bool PlayerOptions::FromOneModString(
   MakeLower(bit);
   Trim(bit);
 
+  if (bit.empty()) {
+    return false;
+  }
+
+  if (bit.find(' ') != std::string::npos && NOTESKIN->DoesNoteSkinExist(bit)) {
+    note_skin_ = bit;
+    return true;
+  }
+
   /* "drunk"
    * "no drunk"
    * "150% drunk"
@@ -1506,12 +1515,6 @@ bool PlayerOptions::FromOneModString(
   }
   // end of the list
   else {
-    // Maybe the original string is a noteskin name with a space. -Kyz
-    std::string name = one_mod;
-    MakeLower(name);
-    if (NOTESKIN && NOTESKIN->DoesNoteSkinExist(name)) {
-      note_skin_ = name;
-    }
     return false;
   }
 
