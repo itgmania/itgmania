@@ -7,6 +7,7 @@
 #include <shellapi.h>
 // clang-format on
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -24,20 +25,36 @@ int GetWin32CmdLine(char**& argv) {
   for (int i = 0; i < argc; ++i) {
     int size_needed = WideCharToMultiByte(
         CP_UTF8, 0, argv_w[i], -1, nullptr, 0, nullptr, nullptr);
-    std::string arg(size_needed, 0);
-    WideCharToMultiByte(
-        CP_UTF8, 0, argv_w[i], -1, &arg[0], size_needed, nullptr, nullptr);
+    if (size_needed == 0) {
+      LocalFree(argv_w);
+      argv = nullptr;
+      return -1;
+    }
+    std::string arg(static_cast<size_t>(size_needed), '\0');
+    if (WideCharToMultiByte(
+            CP_UTF8, 0, argv_w[i], -1, &arg[0], size_needed, nullptr,
+            nullptr) == 0) {
+      LocalFree(argv_w);
+      argv = nullptr;
+      return -1;
+    }
+    arg.resize(static_cast<size_t>(size_needed) - 1);
     args.push_back(arg);
   }
 
   LocalFree(argv_w);
 
-  argv = new char*[args.size()];
-  for (size_t i = 0; i < args.size(); ++i) {
-    argv[i] = new char[args[i].size() + 1];
-    strcpy(argv[i], args[i].c_str());
+  const size_t array_size = args.size();
+  char** buf_temp = new char*[array_size];
+
+  for (size_t i = 0; i < array_size; ++i) {
+    size_t len = args[i].size();
+    buf_temp[i] = new char[len + 1];  // +1 for a NUL
+    std::memcpy(buf_temp[i], args[i].data(), len);
+    buf_temp[i][len] = '\0';
   }
 
+  argv = buf_temp;
   return argc;
 }
 
