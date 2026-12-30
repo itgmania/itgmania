@@ -433,7 +433,7 @@ void SMLoader::ParseBPMs(
       continue;
     }
 
-    out.push_back(std::make_pair(beat, new_bpm));
+    out.push_back(std::pair(beat, new_bpm));
   }
 }
 
@@ -468,7 +468,7 @@ void SMLoader::ParseStops(
       continue;
     }
 
-    out.push_back(std::make_pair(freeze_beat, freeze_seconds));
+    out.push_back(std::pair(freeze_beat, freeze_seconds));
   }
 }
 
