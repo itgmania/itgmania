@@ -322,6 +322,8 @@ void GraphicsWindow::CreateGraphicsWindow(
     int window_style =
         GetWindowStyle(p.windowed_, p.window_is_fullscreen_borderless_);
 
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
     AppInstance inst;
     HWND wnd = CreateWindow(
         kClassName.c_str(), "app", window_style, 0, 0, 0, 0, nullptr, nullptr,
