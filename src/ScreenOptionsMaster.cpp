@@ -1,9 +1,11 @@
 #include "ScreenOptionsMaster.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 #include "Command.h"
+#include "CommonMetrics.h"
 #include "GameLoop.h"
 #include "GameState.h"
 #include "LuaManager.h"
@@ -39,6 +41,14 @@ void ScreenOptionsMaster::Init() {
   if (line_names.empty()) {
     LuaHelpers::ReportScriptErrorFmt(
         "\"%s:LineNames\" is empty.", name_.c_str());
+  }
+
+  if (name_ == CommonMetrics::OPERATOR_MENU_SCREEN.GetValue() &&
+      THEME->HasMetric(name_, "LineCheckForUpdates") &&
+      !THEME->GetMetric(name_, "LineCheckForUpdates").empty() &&
+      std::find(line_names.begin(), line_names.end(), "CheckForUpdates") ==
+          line_names.end()) {
+    line_names.push_back("CheckForUpdates");
   }
 
   if (FORCE_ALL_PLAYERS) {
