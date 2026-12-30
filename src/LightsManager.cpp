@@ -322,50 +322,34 @@ void LightsManager::Update(float delta_time) {
 
     case LIGHTSMODE_DEMONSTRATION:
     case LIGHTSMODE_GAMEPLAY: {
+      bool human_player[NUM_PlayerNumber];
+      bool hide_marquee[NUM_PlayerNumber];
+      bool hide_bass[NUM_PlayerNumber];
+      FOREACH_PlayerNumber(pn) {
+        const HideLightType hide_type = GAMESTATE->player_state_[pn]
+                                            ->player_options_.GetCurrent()
+                                            .hide_light_type_;
+        human_player[pn] = GAMESTATE->IsHumanPlayer(pn);
+        hide_marquee[pn] = hide_type == HideLightType_HideMarqueeLights ||
+                           hide_type == HideLightType_HideAllLights;
+        hide_bass[pn] = hide_type == HideLightType_HideBassLights ||
+                        hide_type == HideLightType_HideAllLights;
+      }
+      const bool lights_bass_parallel = PREFSMAN->lights_bass_parallel_;
+
       FOREACH_CabinetLight(cl) {
         int curr_light_player_number = (cl & 1) == 1 ? 1 : 0;
-        bool skip_light_activation = false;
-
-        auto player_options = GAMESTATE->player_state_[curr_light_player_number]
-                                  ->player_options_.GetCurrent();
+        bool skip_light_activation;
 
         if (cl == LIGHT_MARQUEE_UP_LEFT || cl == LIGHT_MARQUEE_UP_RIGHT ||
             cl == LIGHT_MARQUEE_LR_LEFT || cl == LIGHT_MARQUEE_LR_RIGHT) {
-          if (GAMESTATE->IsHumanPlayer(
-                  (PlayerNumber)curr_light_player_number)) {
-            skip_light_activation =
-                player_options.hide_light_type_ ==
-                    HideLightType::HideLightType_HideMarqueeLights ||
-                player_options.hide_light_type_ ==
-                    HideLightType::HideLightType_HideAllLights;
-          }
+          skip_light_activation = human_player[curr_light_player_number] &&
+                                  hide_marquee[curr_light_player_number];
         } else {
-          bool lights_bass_parallel = PREFSMAN->lights_bass_parallel_;
-
           int other_pn = curr_light_player_number == 0 ? 1 : 0;
-          auto other_player_options =
-              GAMESTATE->player_state_[other_pn]->player_options_.GetCurrent();
-
-          if (GAMESTATE->IsHumanPlayer(
-                  (PlayerNumber)curr_light_player_number)) {
-            skip_light_activation =
-                player_options.hide_light_type_ ==
-                    HideLightType::HideLightType_HideBassLights ||
-                player_options.hide_light_type_ ==
-                    HideLightType::HideLightType_HideAllLights ||
-                (lights_bass_parallel &&
-                 (other_player_options.hide_light_type_ ==
-                      HideLightType::HideLightType_HideBassLights ||
-                  other_player_options.hide_light_type_ ==
-                      HideLightType::HideLightType_HideAllLights));
-          } else {
-            skip_light_activation =
-                lights_bass_parallel &&
-                (other_player_options.hide_light_type_ ==
-                     HideLightType::HideLightType_HideBassLights ||
-                 other_player_options.hide_light_type_ ==
-                     HideLightType::HideLightType_HideAllLights);
-          }
+          skip_light_activation = (human_player[curr_light_player_number] &&
+                                   hide_bass[curr_light_player_number]) ||
+                                  (lights_bass_parallel && hide_bass[other_pn]);
         }
 
         if (!skip_light_activation) {
