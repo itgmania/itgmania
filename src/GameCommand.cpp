@@ -9,6 +9,7 @@
 
 #include "AnnouncerManager.h"
 #include "Bookkeeper.h"
+#include "Coin.h"
 #include "Command.h"
 #include "Difficulty.h"
 #include "Game.h"
@@ -848,11 +849,11 @@ void GameCommand::ApplySelf(const std::vector<PlayerNumber>& vpns) const {
   }
 
   if (insert_credit_) {
-    StepMania::InsertCredit();
+    Coin::InsertCredit();
   }
 
   if (clear_credits_) {
-    StepMania::ClearCredits();
+    Coin::ClearCredits();
   }
 
   if (apply_default_options_) {
