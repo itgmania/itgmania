@@ -1181,6 +1181,10 @@
 			<Function name='set_step_callback'/>
 			<Function name='step'/>
 		</Class>
+		<Class base='NoteField' name='NoteFieldPreview'>
+			<Function name='ApplyPlayerOptions'/>
+			<Function name='LoadSteps'/>
+		</Class>
 		<Class name='NoteSkinManager'>
 			<Function name='DoesNoteSkinExist'/>
 			<Function name='GetMetric'/>
