@@ -4047,6 +4047,17 @@ NETWORK:WebSocket{
 		The callback for Step will not be called.
 	</Function>
 </Class>
+<Class name='NoteFieldPreview'>
+	<Description>
+		A <Link class='NoteField' /> designed for displaying a chart preview. It loads the current song's preferred chart when no steps are supplied, and displays an empty field when no compatible chart is available.
+	</Description>
+	<Function name='ApplyPlayerOptions' return='NoteFieldPreview' arguments='PlayerNumber player' since='ITGmania 1.4.0'>
+		Copies the selected player's preferred options and player context to the preview NoteField. Call this again when the preview should reflect another player's options.
+	</Function>
+	<Function name='LoadSteps' return='NoteFieldPreview' arguments='Steps steps, bool transform' since='ITGmania 1.4.0'>
+		Loads <code>steps</code> into the preview. If <code>steps</code> is <code>nil</code>, loads the current song's chart for the active style and preferred difficulty, falling back to the first compatible chart. If there is no compatible chart, displays an empty field. When <code>transform</code> is true, applies the selected player's current options to the chart before displaying it. <code>transform</code> defaults to false.
+	</Function>
+</Class>
 <Class name='OptionRow'>
 	<Function name='FirstItemGoesDown' return='bool' arguments=''>
 		Returns <code>true</code> if the first item in the row goes down.
