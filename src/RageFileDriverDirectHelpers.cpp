@@ -1,9 +1,10 @@
 #include "RageFileDriverDirectHelpers.h"
 
-#include <cerrno>
-#include <cstring>
+#include <chrono>
+#include <filesystem>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "RageThreads.h"
@@ -15,11 +16,37 @@
 #if defined(_WIN32)
 // clang-format off
 #include <windows.h>
-#include <io.h>
 // clang-format on
-#else
-#include <dirent.h>
 #endif
+
+namespace filesystem = std::filesystem;
+
+static bool GetFileMetadata(
+    const filesystem::path& path, File& file, std::error_code& error) {
+  const filesystem::file_status status = filesystem::status(path, error);
+  if (error || !filesystem::exists(status)) {
+    if (!error) {
+      error = std::make_error_code(std::errc::no_such_file_or_directory);
+    }
+    return false;
+  }
+
+  file.dir_ = filesystem::is_directory(status);
+  if (filesystem::is_regular_file(status)) {
+    const auto size = filesystem::file_size(path, error);
+    if (!error) {
+      file.size_ = static_cast<int64_t>(size);
+    }
+  }
+
+  error.clear();
+  const auto writeTime = filesystem::last_write_time(path, error);
+  if (!error) {
+    file.hash_ = static_cast<int64_t>(writeTime.time_since_epoch().count());
+  }
+  error.clear();
+  return true;
+}
 
 std::string DoPathReplace(const std::string& path) {
   std::string temp_path = path;
@@ -87,68 +114,21 @@ bool WinMoveFile(std::string old_path, std::string new_path) {
 #endif
 
 /* mkdir -p.  Doesn't fail if Path already exists and is a directory. */
-bool CreateDirectories(std::string path) {
-  // XXX: handle "//foo/bar" paths in Windows
-  std::vector<std::string> parts;
-  std::string curpath;
-
-  // If Path is absolute, add the initial slash ("ignore empty" will remove it).
-  if (Left(path, 1) == "/") {
-    curpath = "/";
+bool CreateDirectories(std::string Path) {
+  namespace fs = std::filesystem;
+  const fs::path path = fs::u8path(Path);
+  std::error_code error;
+  fs::create_directories(path, error);
+  if (!error && fs::is_directory(path, error)) {
+    return true;
   }
 
-  // Ignore empty, so eg. "/foo/bar//baz" doesn't try to create "/foo/bar"
-  // twice.
-  split(path, "/", parts, true);
-
-  for (unsigned i = 0; i < parts.size(); ++i) {
-    if (i) {
-      curpath += "/";
-    }
-    curpath += parts[i];
-
-#if defined(_WIN32)
-    if (curpath.size() == 2 && curpath[1] == ':') /* C: */
-    {
-      /* Don't try to create the drive letter alone. */
-      continue;
-    }
-#endif
-
-    if (DoMkdir(curpath.c_str(), 0777) == 0) {
-      continue;
-    }
-
-#if defined(_WIN32)
-    /* When creating a directory that already exists over Samba, Windows is
-     * returning ENOENT instead of EEXIST. */
-    /* I can't reproduce this anymore.  If we get ENOENT, log it but keep
-     * going. */
-    if (errno == ENOENT) {
-      WARN(
-          ssprintf("Couldn't create %s: %s", curpath.c_str(), strerror(errno)));
-      errno = EEXIST;
-    }
-#endif
-
-    if (errno == EEXIST) {
-      /* Make sure it's a directory. */
-      struct stat st;
-      if (DoStat(curpath.c_str(), &st) != -1 && !(st.st_mode & S_IFDIR)) {
-        WARN(ssprintf(
-            "Couldn't create %s: path exists and is not a directory",
-            curpath.c_str()));
-        return false;
-      }
-
-      continue;  // we expect to see this error
-    }
-
-    WARN(ssprintf("Couldn't create %s: %s", curpath.c_str(), strerror(errno)));
-    return false;
+  if (!error) {
+    error = std::make_error_code(std::errc::not_a_directory);
   }
-
-  return true;
+  WARN(ssprintf(
+      "Couldn't create %s: %s", Path.c_str(), error.message().c_str()));
+  return false;
 }
 
 DirectFilenameDB::DirectFilenameDB(std::string root) {
@@ -181,27 +161,10 @@ void DirectFilenameDB::CacheFile(const std::string& path) {
     mutex_.Wait();
   }
 
-#if defined(_WIN32)
-  WIN32_FIND_DATA fd;
-  HANDLE find_handle = DoFindFirstFile((root_ + path).c_str(), &fd);
-  if (find_handle == INVALID_HANDLE_VALUE) {
-    mutex_.Unlock();  // Locked by GetFileSet()
-    return;
-  }
-  File f(fd.cFileName);
-  f.dir_ = !!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
-  f.size_ = static_cast<int64_t>(fd.nFileSizeHigh) << 32 | fd.nFileSizeLow;
-  f.hash_ = static_cast<int64_t>(fd.ftLastWriteTime.dwHighDateTime) << 32 |
-            fd.ftLastWriteTime.dwLowDateTime;
-
-  file_set->files_.insert(f);
-  FindClose(find_handle);
-#else
   File f(Basename(path));
-
-  struct stat st;
-  if (DoStat((root_ + path).c_str(), &st) == -1) {
-    if (errno != ENOENT) {
+  std::error_code error;
+  if (!GetFileMetadata(filesystem::u8path(root_ + path), f, error)) {
+    if (error != std::errc::no_such_file_or_directory) {
       // Warn in this case since this is unexpected (maybe due to some actual
       // filesystem issues like perms/long paths/etc).
       // ENOENT is expected in some cases (like when we remove the file
@@ -209,21 +172,16 @@ void DirectFilenameDB::CacheFile(const std::string& path) {
       // flow, etc) so we don't want to log that as a warning.
       WARN(ssprintf(
           "Couldn't stat '%s' while caching file metadata: %s", path.c_str(),
-          strerror(errno)));
+          error.message().c_str()));
     }
     // Remove any old cached records and return early so we con't insert
     // any bad metadata for a file that doesn't exist.
     file_set->files_.erase(f);
     mutex_.Unlock();  // Locked by GetFileSet()
     return;
-  } else {
-    f.dir_ = S_ISDIR(st.st_mode);
-    f.size_ = static_cast<int>(st.st_size);
-    f.hash_ = st.st_mtime;
   }
 
   file_set->files_.insert(f);
-#endif
   mutex_.Unlock();  // Locked by GetFileSet()
 }
 
@@ -237,81 +195,38 @@ void DirectFilenameDB::PopulateFileSet(
   fs.age_.GetDeltaTime();  // reset
   fs.files_.clear();
 
-#if defined(_WIN32)
-  WIN32_FIND_DATA fd;
-
-  if (path.size() > 0 && Right(path, 1) == "/") {
-    path.erase(path.size() - 1);
-  }
-
-  HANDLE find_handle = DoFindFirstFile((root_ + path + "/*").c_str(), &fd);
-  CHECKPOINT_M(root_ + path + "/*");
-
-  if (find_handle == INVALID_HANDLE_VALUE) {
+  const filesystem::path directory = filesystem::u8path(root_ + path);
+  std::error_code iterationError;
+  filesystem::directory_iterator entry(directory, iterationError);
+  if (iterationError) {
     return;
   }
 
-  do {
-    if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) {
-      continue;
-    }
-
-    File f;
-    f.SetName(fd.cFileName);
-    f.dir_ = !!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
-    f.size_ = fd.nFileSizeLow;
-    f.hash_ = fd.ftLastWriteTime.dwLowDateTime;
-
-    fs.files_.insert(f);
-  } while (FindNextFile(find_handle, &fd));
-  FindClose(find_handle);
-#else
-  /* Ugly: POSIX threads are not guaranteed to have per-thread cwds, and only
-   * a few systems have openat() or equivalent; one or the other is needed
-   * to do efficient, thread-safe directory traversal.  Instead, we have to
-   * use absolute paths, which forces the system to re-parse the directory
-   * for each file.  This isn't a major issue, since most large directory
-   * scans are I/O-bound. */
-
-  DIR* dir = opendir((root_ + path).c_str());
-  if (dir == nullptr) {
-    return;
-  }
-
-  while (struct dirent* ent = readdir(dir)) {
-    if (!strcmp(ent->d_name, ".")) {
-      continue;
-    }
-    if (!strcmp(ent->d_name, "..")) {
-      continue;
-    }
-
-    File f(ent->d_name);
-
-    struct stat st;
-    if (DoStat((root_ + path + "/" + ent->d_name).c_str(), &st) == -1) {
-      int error = errno;
-      /* If it's a broken symlink, ignore it.  Otherwise, warn. */
-      if (lstat((root_ + path + "/" + ent->d_name).c_str(), &st) == 0) {
-        continue;
+  const filesystem::directory_iterator end;
+  while (entry != end) {
+    const filesystem::directory_entry current = *entry;
+    std::error_code statusError;
+    File file(current.path().filename().u8string());
+    if (!GetFileMetadata(current.path(), file, statusError)) {
+      std::error_code linkError;
+      if (!(current.is_symlink(linkError) && !linkError)) {
+        WARN(ssprintf(
+            "Got file '%s' in '%s' from list, but can't stat: %s",
+            current.path().u8string().c_str(), path.c_str(),
+            statusError.message().c_str()));
       }
-
-      /* Huh? */
-      WARN(ssprintf(
-          "Got file '%s' in '%s' from list, but can't stat? (%s)", ent->d_name,
-          path.c_str(), strerror(error)));
-      continue;
     } else {
-      f.dir_ = (st.st_mode & S_IFDIR);
-      f.size_ = (int)st.st_size;
-      f.hash_ = st.st_mtime;
+      fs.files_.insert(file);
     }
 
-    fs.files_.insert(f);
+    entry.increment(iterationError);
+    if (iterationError) {
+      WARN(ssprintf(
+          "Couldn't continue listing '%s': %s", directory.u8string().c_str(),
+          iterationError.message().c_str()));
+      break;
+    }
   }
-
-  closedir(dir);
-#endif
 
   /*
    * Check for any ".ignore" markers.  If a marker exists, hide the marker and
