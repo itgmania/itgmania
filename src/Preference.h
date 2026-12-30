@@ -49,6 +49,7 @@ class IPreference {
   const std::string& GetName() const { return name_; }
 
   static IPreference* GetPreferenceByName(const std::string& name);
+  static std::vector<IPreference*> GetAllPreferences();
   static void LoadAllDefaults();
   static void ReadAllPrefsFromSection(
       const IniFile::Section* section, bool is_static);
