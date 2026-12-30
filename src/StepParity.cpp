@@ -1043,6 +1043,7 @@ std::vector<Row> ReconstructRows(
       int col = (feet_packed >> (bit_idx * 4)) & 0xFu;
       if (col < MAX_COLUMNS) {
         state_cols[col] = static_cast<Foot>(bit_idx + 1);
+        out_rows[i].pose_columns_[bit_idx + 1] = static_cast<int8_t>(col);
       }
     }
 
