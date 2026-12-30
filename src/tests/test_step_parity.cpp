@@ -32,9 +32,9 @@ TechCounts AnalyzePattern(
     for (int col = 0; col < layout->column_count_; col++) {
       char ch = pattern[i][col];
       if (ch == '1') {
-        nd.SetTapNote(col, row, TAP_ORIGINAL_TAP);
+        nd.SetTapNote(col, row, tap_original_tap);
       } else if (ch == 'M') {
-        nd.SetTapNote(col, row, TAP_ORIGINAL_MINE);
+        nd.SetTapNote(col, row, tap_original_mine);
       }
     }
   }

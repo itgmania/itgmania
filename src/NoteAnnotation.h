@@ -11,9 +11,9 @@
 struct NoteAnnotation {
   float beat_ = 0.0f;
   std::array<int8_t, StepParity::NUM_Foot> where_the_feet_are_ = {
-      StepParity::INVALID_COLUMN, StepParity::INVALID_COLUMN,
-      StepParity::INVALID_COLUMN, StepParity::INVALID_COLUMN,
-      StepParity::INVALID_COLUMN};
+      StepParity::kInvalidColumn, StepParity::kInvalidColumn,
+      StepParity::kInvalidColumn, StepParity::kInvalidColumn,
+      StepParity::kInvalidColumn};
   std::bitset<NUM_TechCountsCategory> tech_;
 };
 

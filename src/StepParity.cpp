@@ -105,7 +105,7 @@ constexpr bool HasMultipleBits(uint8_t mask) {
 }
 
 constexpr bool IsSameFoot(uint8_t a, uint8_t b) {
-  return a == b || a == OTHER_PART_OF_FOOT[b];
+  return a == b || a == kOtherPartOfFoot[b];
 }
 
 // Given a 4-bit mask of feet moving on the current row, returns the 4-bit mask
@@ -126,11 +126,11 @@ constexpr uint8_t ComputeKeepMask(uint8_t moved_foot_mask) {
 // using bitmasks instead of scanning all columns.
 struct FootPerm {
   // Foot assigned to each panel (Foot_None for panels not in this placement).
-  std::array<uint8_t, MAX_COLUMNS> columns = {};
+  std::array<uint8_t, kMaxColumns> columns = {};
   // Panel index for each Foot, or INVALID_COLUMN if unused.
   std::array<int8_t, NUM_Foot> foot_col = {
-      INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN, INVALID_COLUMN,
-      INVALID_COLUMN};
+      kInvalidColumn, kInvalidColumn, kInvalidColumn, kInvalidColumn,
+      kInvalidColumn};
   // 4-bit mask of feet assigned in this placement.
   uint8_t foot_mask = 0;
   // 8-bit mask of panels assigned in this placement.
@@ -156,12 +156,12 @@ int8_t CrossedYCmpPoints(StagePoint lp, StagePoint rp) {
 struct SolverLayout : StageLayout {
   // Index 0 represents INVALID_COLUMN (-1); indices 1..MAX_COLUMNS are panels
   // 0..MAX_COLUMNS-1.
-  static constexpr int kColSlots = MAX_COLUMNS + 1;
-  static constexpr int kMaxPermMasks = 1 << MAX_COLUMNS;
+  static constexpr int kColSlots = kMaxColumns + 1;
+  static constexpr int kMaxPermMasks = 1 << kMaxColumns;
 
   uint8_t side_arrows_mask = 0;
 
-  std::array<std::array<float, MAX_COLUMNS>, MAX_COLUMNS> distances = {};
+  std::array<std::array<float, kMaxColumns>, kMaxColumns> distances = {};
   // Facing penalties already scaled by kFacingCost.
   std::array<std::array<float, kColSlots>, kColSlots> facing_x = {};
   std::array<std::array<float, kColSlots>, kColSlots> facing_y = {};
@@ -245,10 +245,10 @@ struct SolverLayout : StageLayout {
       }
     }
 
-    for (int l = INVALID_COLUMN; l < column_count_; l++) {
-      StagePoint lp = averagePoint(l, INVALID_COLUMN);
-      for (int r = INVALID_COLUMN; r < column_count_; r++) {
-        StagePoint rp = averagePoint(r, INVALID_COLUMN);
+    for (int l = kInvalidColumn; l < column_count_; l++) {
+      StagePoint lp = averagePoint(l, kInvalidColumn);
+      for (int r = kInvalidColumn; r < column_count_; r++) {
+        StagePoint rp = averagePoint(r, kInvalidColumn);
         crossed_y_cmp[l + 1][r + 1] = CrossedYCmpPoints(lp, rp);
       }
     }
@@ -274,12 +274,12 @@ struct SolverLayout : StageLayout {
 
     // A toe cannot be placed without its heel, and heel+toe must be
     // bracketable.
-    if (lt != INVALID_COLUMN &&
-        (lh == INVALID_COLUMN || !BracketCheck(lh, lt))) {
+    if (lt != kInvalidColumn &&
+        (lh == kInvalidColumn || !BracketCheck(lh, lt))) {
       return;
     }
-    if (rt != INVALID_COLUMN &&
-        (rh == INVALID_COLUMN || !BracketCheck(rh, rt))) {
+    if (rt != kInvalidColumn &&
+        (rh == kInvalidColumn || !BracketCheck(rh, rt))) {
       return;
     }
 
@@ -288,9 +288,9 @@ struct SolverLayout : StageLayout {
       StagePoint right_pos = averagePoint(rh, rt);
       bool crossed_over = right_pos.x_ < left_pos.x_;
       bool right_backwards =
-          rt != INVALID_COLUMN && columns_[rt].y_ < columns_[rh].y_;
+          rt != kInvalidColumn && columns_[rt].y_ < columns_[rh].y_;
       bool left_backwards =
-          lt != INVALID_COLUMN && columns_[lt].y_ < columns_[lh].y_;
+          lt != kInvalidColumn && columns_[lt].y_ < columns_[lh].y_;
       perm.is_twisted_foot =
           !crossed_over && (right_backwards || left_backwards);
     }
@@ -315,7 +315,7 @@ struct SolverLayout : StageLayout {
         continue;
       }
 
-      std::array<Foot, 4> feet = ALL_FEET;
+      std::array<Foot, 4> feet = kAllFeet;
       do {
         TryAddPerm(active_cols, count, feet, perms_by_mask[mask]);
         std::reverse(feet.begin() + count, feet.end());
@@ -352,8 +352,8 @@ std::vector<InputRow> ExtractInputRows(
   uint8_t next_fake_mine_mask = 0;
 
   uint8_t active_hold_mask = 0;
-  std::array<float, MAX_COLUMNS> active_hold_second = {};
-  std::array<float, MAX_COLUMNS> active_hold_end_beat = {};
+  std::array<float, kMaxColumns> active_hold_second = {};
+  std::array<float, kMaxColumns> active_hold_end_beat = {};
 
   bool prev_row_has_hold = false;
   float prev_row_max_hold_end = 0.0f;
@@ -397,7 +397,7 @@ std::vector<InputRow> ExtractInputRows(
   bool cached_row_is_fake = false;
 
   NoteData::all_tracks_const_iterator it =
-      note_data.GetTapNoteRangeAllTracks(0, MAX_NOTE_ROW);
+      note_data.GetTapNoteRangeAllTracks(0, kMaxNoteRow);
   for (; !it.IsAtEnd(); ++it) {
     TapNoteType type = it->type_;
     if (type == TapNoteType_Empty || type == TapNoteType_AutoKeysound ||
@@ -487,7 +487,7 @@ std::vector<InputRow> ExtractInputRows(
 // ---------------------------------------------------------------------------
 
 struct State {
-  std::array<uint8_t, MAX_COLUMNS> combined_columns = {};
+  std::array<uint8_t, kMaxColumns> combined_columns = {};
   // Zero-initialized for the initial state before row 0; StepState overwrites
   // this from FootPerm::foot_col (INVALID_COLUMN for unplaced feet).
   std::array<int8_t, NUM_Foot> where_the_feet_are = {};
@@ -548,7 +548,7 @@ struct RowCostContext {
   float footswitch_cost = 0.0f;
   float jack_cost = 0.0f;
   float bracket_tap_jack_cost = 0.0f;
-  std::array<std::array<float, MAX_COLUMNS>, MAX_COLUMNS> dist_cost = {};
+  std::array<std::array<float, kMaxColumns>, kMaxColumns> dist_cost = {};
 };
 
 RowCostContext PrepareRowContext(
@@ -660,7 +660,7 @@ void AddHoldCosts(
       int prev_col = initial_state.where_the_feet_are[rf];
       hold_switch_cost +=
           kHoldSwitchCost *
-          (prev_col == INVALID_COLUMN ? 1.0f : layout.distances[c][prev_col]);
+          (prev_col == kInvalidColumn ? 1.0f : layout.distances[c][prev_col]);
     }
   }
   cost += hold_switch_cost;
@@ -672,7 +672,7 @@ void AddHoldCosts(
   auto check_bracket_tap = [&](Foot heel, Foot toe, uint8_t foot_mask) {
     int h = perm.foot_col[heel];
     int t = perm.foot_col[toe];
-    if (h == INVALID_COLUMN || t == INVALID_COLUMN) {
+    if (h == kInvalidColumn || t == kInvalidColumn) {
       return 0.0f;
     }
     bool h_hold = (row_ctx.hold_mask & (1u << h)) != 0;
@@ -723,20 +723,20 @@ float CalcBracketingMoveCost(
     const State& initial_state, const State& result_state,
     const RowCostContext& row_ctx, const FootPerm& perm) {
   float cost = 0.0f;
-  for (Foot f : ALL_FEET) {
+  for (Foot f : kAllFeet) {
     if ((result_state.moved_mask & kFootMasks[f]) == 0) {
       continue;
     }
     int init_pos = initial_state.where_the_feet_are[f];
-    if (init_pos == INVALID_COLUMN) {
+    if (init_pos == kInvalidColumn) {
       continue;
     }
-    int other_pos = perm.foot_col[OTHER_PART_OF_FOOT[f]];
+    int other_pos = perm.foot_col[kOtherPartOfFoot[f]];
     if (other_pos == init_pos) {
       continue;
     }
     float d = row_ctx.dist_cost[init_pos][perm.foot_col[f]];
-    if (other_pos != INVALID_COLUMN) {
+    if (other_pos != kInvalidColumn) {
       d = static_cast<float>(static_cast<double>(d) * 0.2);
     }
     cost += d;
@@ -759,7 +759,7 @@ float EvalTransitionCost(
 
   auto part_jacked = [&](Foot f) {
     int col = perm.foot_col[f];
-    return col != INVALID_COLUMN && initial_state.combined_columns[col] == f &&
+    return col != kInvalidColumn && initial_state.combined_columns[col] == f &&
            (result_state.holding_mask & kFootMasks[f]) == 0;
   };
   auto did_jack = [&](bool moved, bool prev_tapped_foot, Foot heel, Foot toe) {
@@ -822,8 +822,8 @@ float EvalTransitionCost(
   if ((result_state.present_mask & kToesMask) == 0) {
     cost += layout.XFacingPenalty(end_lh, end_rh) * 2.0f;
   } else {
-    int lt = end_lt == INVALID_COLUMN ? end_lh : end_lt;
-    int rt = end_rt == INVALID_COLUMN ? end_rh : end_rt;
+    int lt = end_lt == kInvalidColumn ? end_lh : end_lt;
+    int rt = end_rt == kInvalidColumn ? end_rh : end_rt;
     cost += layout.XFacingPenalty(end_lh, end_rh) +
             layout.XFacingPenalty(lt, rt) + layout.YFacingPenalty(end_lh, lt) +
             layout.YFacingPenalty(end_rh, rt);
@@ -864,7 +864,7 @@ float EvalTransitionCost(
     for (Foot f : {Foot_LeftHeel, Foot_RightHeel}) {
       if ((result_state.moved_mask & kFootMasks[f]) != 0) {
         int init_pos = initial_state.where_the_feet_are[f];
-        if (init_pos != INVALID_COLUMN) {
+        if (init_pos != kInvalidColumn) {
           move_cost += row_ctx.dist_cost[init_pos][perm.foot_col[f]];
         }
       }
@@ -1038,10 +1038,10 @@ std::vector<Row> ReconstructRows(
       return out_rows;
     }
     uint16_t feet_packed = backpointers[cur].feet_packed;
-    std::array<Foot, MAX_COLUMNS> state_cols = {};
+    std::array<Foot, kMaxColumns> state_cols = {};
     for (int bit_idx = 0; bit_idx < 4; bit_idx++) {
       int col = (feet_packed >> (bit_idx * 4)) & 0xFu;
-      if (col < MAX_COLUMNS) {
+      if (col < kMaxColumns) {
         state_cols[col] = static_cast<Foot>(bit_idx + 1);
       }
     }

@@ -434,7 +434,7 @@ class LunaHighScore : public Luna<HighScore> {
   static int IsFillInMarker(T* p, lua_State* L) {
     bool is_fill_in_marker = false;
     FOREACH_PlayerNumber(pn) is_fill_in_marker |=
-        p->GetName() == RANKING_TO_FILL_IN_MARKER[pn];
+        p->GetName() == kRankingToFillInMarker[pn];
     lua_pushboolean(L, is_fill_in_marker);
     return 1;
   }
