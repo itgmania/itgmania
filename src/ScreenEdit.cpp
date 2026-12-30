@@ -2138,6 +2138,13 @@ void ScreenEdit::Init() {
   m_iDancingBotPosition = THEME->GetMetricI(name_, "DancingBotDefaultPosition");
   LOAD_ALL_COMMANDS_AND_SET_XY_AND_ON_COMMAND(m_DancingBot);
   this->AddChild(&m_DancingBot);
+  BitmapText* position_help = new BitmapText;
+  position_help->SetName("DancingBotPositionHelp");
+  position_help->LoadFromFont(THEME->GetPathF("ScreenEdit", "Info"));
+  position_help->SetText(
+      THEME->GetString("ScreenEdit", "DancingBotPositionHelp"));
+  LOAD_ALL_COMMANDS_AND_SET_XY_AND_ON_COMMAND(*position_help);
+  m_DancingBot.AddChild(position_help);
   TransitionEditState(STATE_EDITING);
 
   this->AddChild(&foreground_);

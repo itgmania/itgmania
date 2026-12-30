@@ -87,6 +87,12 @@ function DancingBotPositionCommand( self, params )
 		THEME:GetMetric(screen, prefix .. proximity .. side .. "X"),
 		THEME:GetMetric(screen, prefix .. height .. "Y")
 	):zoom(THEME:GetMetric(screen, prefix .. "Zoom"))
+
+	local help = self:GetChild("DancingBotPositionHelp")
+	local zoom = self:GetZoom()
+	local x = math.max(SCREEN_LEFT+60, math.min(SCREEN_RIGHT-60, self:GetX()))
+	help:zoom(THEME:GetMetric(screen, "DancingBotPositionHelpZoom") / zoom)
+		:x((x-self:GetX()) / zoom)
 end
 
 function GetEditModeSubScreens()
