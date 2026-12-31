@@ -275,6 +275,81 @@ void LuaManager::Register(RegisterWithLuaFn pfn) {
   register_actor_types->push_back(pfn);
 }
 
+namespace {
+constexpr const char* kBinaryChunkError = "cannot load binary chunk";
+
+bool IsBinaryChunk(const char* data, size_t size) {
+  return size > 0 && data[0] == LUA_SIGNATURE[0];
+}
+
+int LoadAux(lua_State* L, int status) {
+  if (status == 0) {
+    return 1;
+  }
+  lua_pushnil(L);
+  lua_insert(L, -2);
+  return 2;
+}
+
+int SafeLoadString(lua_State* L) {
+  size_t len = 0;
+  const char* s = luaL_checklstring(L, 1, &len);
+  const char* chunkname = luaL_optstring(L, 2, s);
+  if (IsBinaryChunk(s, len)) {
+    lua_pushnil(L);
+    lua_pushstring(L, kBinaryChunkError);
+    return 2;
+  }
+  return LoadAux(L, luaL_loadbuffer(L, s, len, chunkname));
+}
+
+struct SafeReaderState {
+  bool first_chunk = true;
+  bool rejected_binary = false;
+};
+
+const char* SafeGenericReader(lua_State* L, void* ud, size_t* size) {
+  auto* state = static_cast<SafeReaderState*>(ud);
+  luaL_checkstack(L, 2, "too many nested functions");
+  lua_pushvalue(L, 1);
+  lua_call(L, 0, 1);
+  if (lua_isnil(L, -1)) {
+    *size = 0;
+    return nullptr;
+  }
+  if (lua_isstring(L, -1)) {
+    lua_replace(L, 3);
+    const char* chunk = lua_tolstring(L, 3, size);
+    if (state->first_chunk && *size > 0) {
+      state->first_chunk = false;
+      if (chunk != nullptr && IsBinaryChunk(chunk, *size)) {
+        state->rejected_binary = true;
+        *size = 0;
+        return nullptr;
+      }
+    }
+    return chunk;
+  }
+  luaL_error(L, "reader function must return a string");
+  return nullptr;
+}
+
+int SafeLoad(lua_State* L) {
+  const char* cname = luaL_optstring(L, 2, "=(load)");
+  luaL_checktype(L, 1, LUA_TFUNCTION);
+  lua_settop(L, 3);
+  SafeReaderState state;
+  int status = lua_load(L, SafeGenericReader, &state, cname);
+  if (state.rejected_binary) {
+    lua_pop(L, 1);
+    lua_pushnil(L);
+    lua_pushstring(L, kBinaryChunkError);
+    return 2;
+  }
+  return LoadAux(L, status);
+}
+}  // namespace
+
 LuaManager::LuaManager() {
   impl = new Impl;
   LUA = this;  // so that LUA is available when we call the Register functions
@@ -287,6 +362,16 @@ LuaManager::LuaManager() {
 
   lua_pushcfunction(L, luaopen_base);
   lua_call(L, 0, 0);
+  // Clear raw C filesystem loaders; _fallback installs VFS-backed replacements.
+  lua_pushnil(L);
+  lua_setglobal(L, "loadfile");
+  lua_pushnil(L);
+  lua_setglobal(L, "dofile");
+  // Reject precompiled binary chunks in Lua-exposed string/reader loaders.
+  lua_pushcfunction(L, SafeLoad);
+  lua_setglobal(L, "load");
+  lua_pushcfunction(L, SafeLoadString);
+  lua_setglobal(L, "loadstring");
   lua_pushcfunction(L, luaopen_math);
   lua_call(L, 0, 0);
   lua_pushcfunction(L, luaopen_string);
@@ -791,6 +876,10 @@ bool LuaHelpers::RunScriptFile(const std::string& file) {
 bool LuaHelpers::LoadScript(
     Lua* L, const std::string& script, const std::string& name,
     std::string& error) {
+  if (IsBinaryChunk(script.data(), script.size())) {
+    error = kBinaryChunkError;
+    return false;
+  }
   // load string
   int ret = luaL_loadbuffer(L, script.data(), script.size(), name.c_str());
   if (ret) {
@@ -905,10 +994,7 @@ bool LuaHelpers::RunExpression(
 void LuaHelpers::ParseCommandList(
     Lua* L, const std::string& commands, const std::string& name, bool legacy) {
   std::string lua_function;
-  if (commands.size() > 0 && commands[0] == '\033') {
-    // This is a compiled Lua chunk. Just pass it on directly.
-    lua_function = commands;
-  } else if (commands.size() > 0 && commands[0] == '%') {
+  if (commands.size() > 0 && commands[0] == '%') {
     lua_function = "return ";
     lua_function.append(commands.begin() + 1, commands.end());
   } else {
