@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
+#include <vector>
 
 #include "RageFile.h"
 #include "RageFileManager.h"
@@ -170,4 +174,114 @@ TEST_F(RageFileManagerCacheTest, ReadOpenExactCaseInsensitiveAndErrors) {
     RageFile in;
     EXPECT_FALSE(in.Open(std::string(kTestDir) + "MixedDir", RageFile::READ));
   }
+}
+
+TEST_F(RageFileManagerCacheTest, RejectsRootTraversalAndEmbeddedNul) {
+  const std::string canary_name = "unit_test_ragefile_escape_canary.txt";
+  const std::filesystem::path canary_path =
+      std::filesystem::path(RageFileManagerUtil::g_dir_of_executable) /
+      canary_name;
+  {
+    std::ofstream canary(canary_path, std::ios::binary | std::ios::trunc);
+    ASSERT_TRUE(canary.is_open());
+    canary << "secret";
+  }
+
+  struct CanaryCleanup {
+    std::filesystem::path path;
+    ~CanaryCleanup() {
+      std::error_code ec;
+      std::filesystem::remove(path, ec);
+    }
+  } cleanup{canary_path};
+
+  const std::vector<std::string> escaping_paths = {
+      "/../" + canary_name,
+      "../" + canary_name,
+      std::string(kTestDir) + "../../" + canary_name,
+      "\\..\\" + canary_name,
+      "/..",
+      std::string(kTestDir) + "../..",
+  };
+
+  for (const std::string& path : escaping_paths) {
+    RageFile file;
+    EXPECT_FALSE(file.Open(path, RageFile::READ)) << path;
+    EXPECT_FALSE(file.Open(path, RageFile::WRITE)) << path;
+    EXPECT_FALSE(FILEMAN->DoesFileExist(path)) << path;
+    EXPECT_EQ(FILEMAN->GetFileType(path), RageFileManager::TYPE_NONE) << path;
+    EXPECT_EQ(FILEMAN->GetFileSizeInBytes(path), -1) << path;
+    EXPECT_EQ(FILEMAN->GetFileHash(path), -1) << path;
+    EXPECT_FALSE(FILEMAN->Remove(path)) << path;
+    EXPECT_FALSE(FILEMAN->Move(path, std::string(kTestDir) + "moved.txt"))
+        << path;
+    EXPECT_FALSE(FILEMAN->Move(std::string(kTestDir) + "src.txt", path))
+        << path;
+
+    std::vector<std::string> listing;
+    FILEMAN->GetDirListing(path + "/*", listing, false, false);
+    EXPECT_TRUE(listing.empty()) << path;
+  }
+
+  const std::string nul_path(kTestDir + std::string("a\0b.txt", 7));
+  RageFile nul_file;
+  EXPECT_FALSE(nul_file.Open(nul_path, RageFile::READ));
+  EXPECT_FALSE(nul_file.Open(nul_path, RageFile::WRITE));
+  EXPECT_EQ(FILEMAN->GetFileType(nul_path), RageFileManager::TYPE_NONE);
+  EXPECT_TRUE(FILEMAN->IsPathProtected(nul_path));
+}
+
+TEST_F(RageFileManagerCacheTest, AllowsValidInteriorDotDotAndDotDotNames) {
+  const std::string ok_path = std::string(kTestDir) + "ok.txt";
+  const std::string dots_path = std::string(kTestDir) + "..dots.txt";
+  {
+    RageFile out;
+    ASSERT_TRUE(out.Open(ok_path, RageFile::WRITE));
+    ASSERT_EQ(out.Write("ok"), 2);
+    out.Close();
+  }
+  {
+    RageFile out;
+    ASSERT_TRUE(out.Open(dots_path, RageFile::WRITE));
+    ASSERT_EQ(out.Write("dots"), 4);
+    out.Close();
+  }
+
+  // Interior ".." that remains under the VFS root still resolves.
+  {
+    const std::string interior_path = std::string(kTestDir) + "a/../ok.txt";
+    RageFile in;
+    ASSERT_TRUE(in.Open(interior_path, RageFile::READ));
+    std::string data;
+    ASSERT_EQ(in.Read(data), 2);
+    EXPECT_EQ(data, "ok");
+  }
+
+  // Trailing "/.." collapses to the parent directory inside the VFS root.
+  EXPECT_TRUE(FILEMAN->IsADirectory(std::string(kTestDir) + "a/.."));
+
+  // Flush the directory cache before metadata/listing checks: RageFile::Close
+  // calls CacheFile before ~RageFileObjDirect renames the temp file into place.
+  FILEMAN->FlushDirCache(kTestDir);
+
+  // Filenames starting with ".." are not traversal segments.
+  {
+    RageFile in;
+    ASSERT_TRUE(in.Open(dots_path, RageFile::READ));
+    std::string data;
+    ASSERT_EQ(in.Read(data), 4);
+    EXPECT_EQ(data, "dots");
+  }
+  EXPECT_TRUE(FILEMAN->DoesFileExist(dots_path));
+
+  std::vector<std::string> listing;
+  const std::string dots_glob = std::string(kTestDir) + "..dots*";
+  FILEMAN->GetDirListing(dots_glob, listing, false, false);
+  bool found_dots = false;
+  for (const std::string& entry : listing) {
+    if (entry == "..dots.txt") {
+      found_dots = true;
+    }
+  }
+  EXPECT_TRUE(found_dots);
 }

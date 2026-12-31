@@ -255,6 +255,26 @@ static void NormalizePath(std::string& path) {
   }
 }
 
+static bool NormalizeAndValidatePath(std::string& path) {
+  if (path.find('\0') != std::string::npos) {
+    return false;
+  }
+  NormalizePath(path);
+
+  size_t pos = 0;
+  while (pos < path.size()) {
+    size_t seg_end = path.find('/', pos);
+    if (seg_end == std::string::npos) {
+      seg_end = path.size();
+    }
+    if (seg_end - pos == 2 && path[pos] == '.' && path[pos + 1] == '.') {
+      return false;
+    }
+    pos = seg_end + 1;
+  }
+  return true;
+}
+
 void RageFileManager::ProtectPath(const std::string& path) {
   std::string normalized_path(path);
   NormalizePath(normalized_path);
@@ -264,6 +284,9 @@ void RageFileManager::ProtectPath(const std::string& path) {
 }
 
 bool RageFileManager::IsPathProtected(const std::string& path) {
+  if (path.find('\0') != std::string::npos) {
+    return true;
+  }
   std::string normalized_path(path);
   NormalizePath(normalized_path);
   MakeLower(normalized_path);
@@ -503,12 +526,7 @@ void RageFileManager::GetDirListing(
     const std::string& raw_path, std::vector<std::string>& add_to,
     bool only_dirs, bool return_path_too) {
   std::string path = raw_path;
-  NormalizePath(path);
-
-  // NormalizePath() calls CollapsePath() which will remove "dir/.." pairs.
-  // So if a "/.." is still present, they're trying to go below the root,
-  // which isn't valid.
-  if (path.find("/..") != std::string::npos) {
+  if (!NormalizeAndValidatePath(path)) {
     return;
   }
 
@@ -579,11 +597,13 @@ bool RageFileManager::Move(
   std::string from_path = raw_from_path;
   std::string to_path = raw_to_path;
 
+  if (!NormalizeAndValidatePath(from_path) ||
+      !NormalizeAndValidatePath(to_path)) {
+    return false;
+  }
+
   std::vector<LoadedDriver*> driver_list;
   ReferenceAllDrivers(driver_list);
-
-  NormalizePath(from_path);
-  NormalizePath(to_path);
 
   /* Multiple drivers may have the same file. */
   bool deleted = false;
@@ -640,10 +660,12 @@ bool RageFileManager::Copy(
 bool RageFileManager::Remove(const std::string& raw_path) {
   std::string path = raw_path;
 
+  if (!NormalizeAndValidatePath(path)) {
+    return false;
+  }
+
   std::vector<LoadedDriver*> driver_list;
   ReferenceAllDrivers(driver_list);
-
-  NormalizePath(path);
 
   /* Multiple drivers may have the same file. */
   bool deleted = false;
@@ -841,7 +863,9 @@ void RageFileManager::FlushDirCache(const std::string& raw_path) {
   }
 
   /* Flush a specific path. */
-  NormalizePath(path);
+  if (!NormalizeAndValidatePath(path)) {
+    return;
+  }
   for (unsigned i = 0; i < g_drivers.size(); ++i) {
     const std::string& driver_path = g_drivers[i]->GetPath(path);
     if (driver_path.size() == 0) {
@@ -855,7 +879,9 @@ RageFileManager::FileType RageFileManager::GetFileType(
     const std::string& raw_path) {
   std::string path = raw_path;
 
-  NormalizePath(path);
+  if (!NormalizeAndValidatePath(path)) {
+    return TYPE_NONE;
+  }
 
   std::vector<LoadedDriver*> driver_list;
   ReferenceAllDrivers(driver_list);
@@ -880,7 +906,9 @@ RageFileManager::FileType RageFileManager::GetFileType(
 int RageFileManager::GetFileSizeInBytes(const std::string& raw_path) {
   std::string path = raw_path;
 
-  NormalizePath(path);
+  if (!NormalizeAndValidatePath(path)) {
+    return -1;
+  }
 
   std::vector<LoadedDriver*> driver_list;
   ReferenceAllDrivers(driver_list);
@@ -904,7 +932,9 @@ int RageFileManager::GetFileSizeInBytes(const std::string& raw_path) {
 int RageFileManager::GetFileHash(const std::string& raw_path) {
   std::string path = raw_path;
 
-  NormalizePath(path);
+  if (!NormalizeAndValidatePath(path)) {
+    return -1;
+  }
 
   std::vector<LoadedDriver*> driver_list;
   ReferenceAllDrivers(driver_list);
@@ -954,13 +984,16 @@ RageFileBasic* RageFileManager::Open(
     const std::string& raw_path, int mode, int& err) {
   std::string path = raw_path;
 
+  if (!NormalizeAndValidatePath(path)) {
+    err = EINVAL;
+    return nullptr;
+  }
+
   err = ENOENT;
 
   if ((mode & RageFile::WRITE) && PathUsesSlowFlush(path)) {
     mode |= RageFile::SLOW_FLUSH;
   }
-
-  NormalizePath(path);
 
   /* If writing, we need to do a heuristic to figure out which driver to write
    * with--there may be several that will work. */
