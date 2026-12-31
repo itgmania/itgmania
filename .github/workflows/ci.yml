@@ -27,18 +27,30 @@ jobs:
         include:
           - os: ubuntu-24.04
             name: Ubuntu (x86_64)
+            configure_preset: linux-debug
+            build_preset: linux-debug
           - os: ubuntu-24.04-arm
             name: Ubuntu (ARM)
+            configure_preset: linux-debug
+            build_preset: linux-debug
           - os: macos-latest
             arch: arm64
             name: macOS (M1)
+            configure_preset: macos-arm64-debug
+            build_preset: macos-arm64-debug
           - os: macos-15
             arch: x86_64
             name: macOS (Intel)
+            configure_preset: macos-x86_64-debug
+            build_preset: macos-x86_64-debug
           - os: windows-2022
             name: Windows (x86_64)
+            configure_preset: windows-x64
+            build_preset: windows-x64-debug
           - os: windows-11-arm
             name: Windows (arm64)
+            configure_preset: windows-arm64
+            build_preset: windows-arm64-debug
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -69,11 +81,11 @@ jobs:
         run: echo "CMAKE_FLAGS=${CMAKE_FLAGS:+$CMAKE_FLAGS }-DSM_FFMPEG_CACHE_DIR=${{ github.workspace }}/.ffmpeg-cache" >> "$GITHUB_ENV"
         shell: bash
       - name: Configure
-        run: cmake -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON ${{ env.CMAKE_FLAGS }}
+        run: cmake --preset ${{ matrix.configure_preset }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON ${{ env.CMAKE_FLAGS }}
       - name: Build
-        run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }}
+        run: cmake --build --preset ${{ matrix.build_preset }} ${{ env.CMAKE_BUILD_FLAGS }}
       - name: Show ccache stats
         if: runner.os != 'Windows'
         run: ccache -s
       - name: Test
-        run: cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target run-tests
+        run: ctest --preset ${{ matrix.build_preset }}
