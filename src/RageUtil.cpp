@@ -1682,16 +1682,18 @@ void CollapsePath(std::string& path, bool remove_leading_dot) {
       }
     }
 
+    const bool has_slash = path[next - 1] == '/';
+    const size_t seg_len = (next - pos) - (has_slash ? 1 : 0);
+
     // If this is a dot, skip it.
-    if (next - pos == 2 && path[pos] == '.' && path[pos + 1] == '/') {
+    if (seg_len == 1 && path[pos] == '.') {
       if (remove_leading_dot || !out.empty()) {
         continue;
       }
     }
 
     // If this is two dots,
-    if (next - pos == 3 && path[pos] == '.' && path[pos + 1] == '.' &&
-        path[pos + 2] == '/') {
+    if (seg_len == 2 && path[pos] == '.' && path[pos + 1] == '.') {
       /* If this is the first path element (nothing to delete),
        * or all we have is a slash, leave it. */
       if (out.empty() || (out.size() == 1 && out[0] == '/')) {
