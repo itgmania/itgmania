@@ -8,9 +8,11 @@
 #include "PlayerNumber.h"
 #include "TimingData.h"
 
+struct lua_State;
+
 /* ColumnCues are used to indicate to the player which column the next note will
  occur after a long gap in the stepchart. This info is made available to the
- theme via lua functions in Steps.cpp
+ theme via lua functions in Steps.cpp and Player.cpp.
  */
 struct ColumnCueColumn {
   int col_num_;
@@ -41,8 +43,13 @@ struct ColumnCue {
    * the previous note on that same column.
    */
   static void CalculateColumnCues(
+      const NoteData& in, const TimingData* timing, std::vector<ColumnCue>& out,
+      float min_duration);
+  static void CalculateColumnCues(
       const NoteData& in, TimingData* timing, std::vector<ColumnCue>& out,
       PlayerNumber pn, float min_duration, StepsType steps_type);
+  static void PushColumnCuesToLua(
+      lua_State* L, const std::vector<ColumnCue>& cues);
 };
 
 #endif
