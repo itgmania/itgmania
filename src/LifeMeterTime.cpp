@@ -215,7 +215,23 @@ void LifeMeterTime::ChangeLife(float delta) {
 
 void LifeMeterTime::SetLife(float value) {
   float old_life = life_total_lost_seconds_;
-  life_total_lost_seconds_ = value;
+  life_total_lost_seconds_ = life_total_gained_seconds_ -
+                             STATSMAN->cur_stage_stats_.steps_seconds_ - value;
+  if (value <= 0.0f) {
+    // Guard against float rounding leaving GetLifeSeconds() slightly > 0 when
+    // zeroing life (e.g., on fail in ScreenGameplay).
+    const float remaining = GetLifeSeconds();
+    if (remaining > 0.0f) {
+      life_total_lost_seconds_ += remaining;
+    }
+  }
+  if (player_stage_stats_ != nullptr) {
+    player_stage_stats_->life_remaining_seconds_ =
+        std::max(0.0f, GetLifeSeconds());
+  }
+  if (stream_ != nullptr) {
+    stream_->SetPercent(GetLife());
+  }
   SendLifeChangedMessage(old_life, TapNoteScore_Invalid, HoldNoteScore_Invalid);
 }
 
