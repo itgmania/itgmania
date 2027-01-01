@@ -2,28 +2,40 @@
 
 #include <windows.h>
 
+#include <string>
+
 #include "global.h"
 
 void Win32RestartProgram() {
   TCHAR full_app_path[MAX_PATH];
-  GetModuleFileName(nullptr, full_app_path, MAX_PATH);
+  const size_t pathLength = GetModuleFileName(nullptr, full_app_path, MAX_PATH);
+
+  std::basic_string<TCHAR> processed_app_path;
+  processed_app_path.reserve(pathLength + 3);
+  processed_app_path += TEXT('"');
+  processed_app_path += full_app_path;
+  processed_app_path += TEXT('"');
 
   // Relaunch
-  PROCESS_INFORMATION pi;
-  STARTUPINFO si;
-  ZeroMemory(&si, sizeof(si));
-  CreateProcess(
-      nullptr,        // pointer to name of executable module
-      full_app_path,  // pointer to command line string
-      nullptr,        // process security attributes
-      nullptr,        // thread security attributes
-      false,          // handle inheritance flag
-      0,              // creation flags
-      nullptr,        // pointer to new environment block
-      nullptr,        // pointer to current directory name
-      &si,            // pointer to STARTUPINFO
-      &pi             // pointer to PROCESS_INFORMATION
-  );
+  PROCESS_INFORMATION pi = {};
+  STARTUPINFO si = {};
+  si.cb = sizeof(si);
+  if (!CreateProcess(
+          nullptr,                    // module name
+          processed_app_path.data(),  // full command line string
+          nullptr,                    // process security attrs
+          nullptr,                    // thread security attrs
+          FALSE,                      // handle inheritance flag
+          0,                          // creation flags
+          nullptr,                    // environment
+          nullptr,                    // current directory
+          &si,                        // startup info
+          &pi)) {                     // process info
+    return;
+  }
+
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
 
   ExitProcess(0);
 
