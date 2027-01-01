@@ -424,6 +424,7 @@ const char* RageLog::GetAdditionalLog() {
 }
 
 void RageLog::MapLog(const std::string& key, const char* fmt, ...) {
+  LockMut(*mutex);
   std::string s;
 
   va_list va;
@@ -436,6 +437,7 @@ void RageLog::MapLog(const std::string& key, const char* fmt, ...) {
 }
 
 void RageLog::UnmapLog(const std::string& key) {
+  LockMut(*mutex);
   log_maps.erase(key);
   UpdateMappedLog();
 }
