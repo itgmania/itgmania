@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <map>
 #include <string>
 #include <vector>
@@ -86,17 +87,78 @@ enum {
   WRITE_LOUD = 0x04
 };
 
+struct RageLog::LogWriter {
+  static constexpr int FLUSH_INTERVAL_MS = 250;
+  static constexpr int MAX_BATCH_BYTES = 256 * 1024;
+  static constexpr float FLUSH_INTERVAL_SEC =
+      (float)FLUSH_INTERVAL_MS / 1000.0f;
+
+  enum LogFileMask {
+    FileLog = 0x10,
+    FileInfo = 0x20,
+    FileUser = 0x40
+  };
+
+  enum LogCommandType {
+    RAGELOG_WRITE_LINE,
+    RAGELOG_ENABLE,
+    RAGELOG_REQUEST_FLUSH,
+    RAGELOG_FLUSH_AND_WAIT,
+    RAGELOG_HALT
+  };
+
+  struct LogCommand {
+    LogCommandType type;
+    int fileMask;
+    std::string line;
+    uint64_t token;
+    bool enable;
+  };
+
+  RageLog* owner_;
+  RageThread thread_;
+  RageEvent event_;
+  std::deque<LogCommand> queue_;
+  uint64_t next_token_;
+  uint64_t completed_token_;
+  bool want_flush_soon_;
+  bool request_shutdown_;
+  int enabled_mask_;
+
+  LogWriter(RageLog* owner);
+  static int StartThreadMain(void* p);
+  void Start();
+  void Stop();
+  void EnqueueLine(int fileMask, const std::string& line);
+  void RequestFlushSoon();
+  void RequestFlushAndWait();
+  void RequestSetEnabledAndWait(int fileMask, bool enable);
+
+ private:
+  uint64_t NextTokenLocked();
+  void CompleteTokenLocked(uint64_t token);
+  void WaitForTokenLocked(uint64_t token);
+  static void AppendLine(std::string& out, const std::string& line);
+  void FlushOpenFiles();
+  void SetEnabledInternal(int fileMask, bool enable);
+  int ThreadMain();
+};
+
 RageLog::RageLog()
     : log_to_disk_(false),
       info_to_disk_(false),
       user_log_to_disk_(false),
       flush_(false),
-      show_log_output_(false) {
+      show_log_output_(false),
+      log_writer_(nullptr) {
   file_log = new RageFile;
   file_info = new RageFile;
   file_user_log = new RageFile;
 
   mutex = new RageMutex("Log");
+
+  log_writer_ = new LogWriter(this);
+  log_writer_->Start();
 }
 
 RageLog::~RageLog() {
@@ -110,6 +172,12 @@ RageLog::~RageLog() {
   }
 
   Flush();
+  if (log_writer_ != nullptr) {
+    log_writer_->Stop();
+    delete log_writer_;
+    log_writer_ = nullptr;
+  }
+
   SetShowLogOutput(false);
   file_log->Close();
   file_info->Close();
@@ -128,17 +196,8 @@ void RageLog::SetLogToDisk(bool b) {
 
   log_to_disk_ = b;
 
-  if (!log_to_disk_) {
-    if (file_log->IsOpen()) {
-      file_log->Close();
-    }
-    return;
-  }
-
-  if (!file_log->Open(LOG_PATH, RageFile::WRITE | RageFile::STREAMED)) {
-    fprintf(
-        stderr, "Couldn't open %s: %s\n", LOG_PATH,
-        file_log->GetError().c_str());
+  if (log_writer_ != nullptr) {
+    log_writer_->RequestSetEnabledAndWait(LogWriter::FileLog, b);
   }
 }
 
@@ -149,17 +208,8 @@ void RageLog::SetInfoToDisk(bool b) {
 
   info_to_disk_ = b;
 
-  if (!info_to_disk_) {
-    if (file_info->IsOpen()) {
-      file_info->Close();
-    }
-    return;
-  }
-
-  if (!file_info->Open(INFO_PATH, RageFile::WRITE | RageFile::STREAMED)) {
-    fprintf(
-        stderr, "Couldn't open %s: %s\n", INFO_PATH,
-        file_info->GetError().c_str());
+  if (log_writer_ != nullptr) {
+    log_writer_->RequestSetEnabledAndWait(LogWriter::FileInfo, b);
   }
 }
 
@@ -170,16 +220,8 @@ void RageLog::SetUserLogToDisk(bool b) {
 
   user_log_to_disk_ = b;
 
-  if (!user_log_to_disk_) {
-    if (file_user_log->IsOpen()) {
-      file_user_log->Close();
-    }
-    return;
-  }
-  if (!file_user_log->Open(USER_PATH, RageFile::WRITE | RageFile::STREAMED)) {
-    fprintf(
-        stderr, "Couldn't open %s: %s\n", USER_PATH,
-        file_user_log->GetError().c_str());
+  if (log_writer_ != nullptr) {
+    log_writer_->RequestSetEnabledAndWait(LogWriter::FileUser, b);
   }
 }
 
@@ -258,8 +300,8 @@ void RageLog::Write(int where, const std::string& line) {
   std::vector<std::string> lines;
   split(line, "\n", lines, false);
   if (where & WRITE_LOUD) {
-    if (log_to_disk_ && file_log->IsOpen()) {
-      file_log->PutLine(warning_separator);
+    if (log_writer_ != nullptr) {
+      log_writer_->EnqueueLine(LogWriter::FileLog, warning_separator);
     }
     puts(warning_separator);
   }
@@ -313,28 +355,327 @@ void RageLog::Write(int where, const std::string& line) {
      * and stdout. */
     str.insert(0, timestamp);
 
-    AddToRecentLogs(str);
-
-    if (log_to_disk_ && file_log->IsOpen()) {
-      file_log->PutLine(str);
+    if (log_writer_ != nullptr) {
+      if (log_to_disk_) {
+        log_writer_->EnqueueLine(LogWriter::FileLog, str);
+      }
     }
+
+    AddToRecentLogs(str);
   }
 
   if (where & WRITE_LOUD) {
-    if (log_to_disk_ && file_log->IsOpen() && (where & WRITE_LOUD)) {
-      file_log->PutLine(warning_separator);
+    if (log_writer_ != nullptr) {
+      log_writer_->EnqueueLine(LogWriter::FileLog, warning_separator);
     }
     puts(warning_separator);
   }
   if (flush_ || (where & WRITE_TO_INFO)) {
-    Flush();
+    // Hint the writer to flush sooner for info/warn so users see important
+    // lines on disk quickly without forcing a synchronous flush.
+    if (log_writer_ != nullptr) {
+      if (where & WRITE_TO_INFO) {
+        log_writer_->RequestFlushSoon();
+      }
+    }
+    if (flush_) {
+      Flush();
+    }
   }
 }
 
 void RageLog::Flush() {
-  file_log->Flush();
-  file_info->Flush();
-  file_user_log->Flush();
+  if (log_writer_ != nullptr) {
+    log_writer_->RequestFlushAndWait();
+  }
+}
+
+const char* ragelog_thread_name = "RageLog";
+RageLog::LogWriter::LogWriter(RageLog* owner)
+    : owner_(owner),
+      event_(ragelog_thread_name),
+      next_token_(1),
+      completed_token_(0),
+      want_flush_soon_(false),
+      request_shutdown_(false),
+      enabled_mask_(0) {
+  thread_.SetName(ragelog_thread_name);
+}
+
+int RageLog::LogWriter::StartThreadMain(void* p) {
+  return static_cast<LogWriter*>(p)->ThreadMain();
+}
+
+void RageLog::LogWriter::Start() { thread_.Create(StartThreadMain, this); }
+
+void RageLog::LogWriter::Stop() {
+  RequestFlushAndWait();
+  {
+    event_.Lock();
+    LogCommand cmd;
+    cmd.type = RAGELOG_HALT;
+    cmd.fileMask = 0;
+    cmd.token = NextTokenLocked();
+    cmd.enable = false;
+    queue_.push_back(cmd);
+    event_.Broadcast();
+    WaitForTokenLocked(cmd.token);
+    event_.Unlock();
+  }
+  thread_.Wait();
+}
+
+void RageLog::LogWriter::EnqueueLine(int fileMask, const std::string& line) {
+  if (fileMask == 0) {
+    return;
+  }
+  event_.Lock();
+  LogCommand cmd;
+  cmd.type = RAGELOG_WRITE_LINE;
+  cmd.fileMask = fileMask;
+  cmd.line = line;
+  cmd.token = 0;
+  cmd.enable = false;
+  queue_.push_back(cmd);
+  event_.Broadcast();
+  event_.Unlock();
+}
+
+void RageLog::LogWriter::RequestFlushSoon() {
+  event_.Lock();
+  LogCommand cmd;
+  cmd.type = RAGELOG_REQUEST_FLUSH;
+  cmd.fileMask = 0;
+  cmd.token = 0;
+  cmd.enable = false;
+  queue_.push_back(cmd);
+  event_.Broadcast();
+  event_.Unlock();
+}
+
+void RageLog::LogWriter::RequestFlushAndWait() {
+  event_.Lock();
+  LogCommand cmd;
+  cmd.type = RAGELOG_FLUSH_AND_WAIT;
+  cmd.fileMask = 0;
+  cmd.token = NextTokenLocked();
+  cmd.enable = false;
+  queue_.push_back(cmd);
+  event_.Broadcast();
+  WaitForTokenLocked(cmd.token);
+  event_.Unlock();
+}
+
+void RageLog::LogWriter::RequestSetEnabledAndWait(int fileMask, bool enable) {
+  event_.Lock();
+  LogCommand cmd;
+  cmd.type = RAGELOG_ENABLE;
+  cmd.fileMask = fileMask;
+  cmd.token = NextTokenLocked();
+  cmd.enable = enable;
+  queue_.push_back(cmd);
+  event_.Broadcast();
+  WaitForTokenLocked(cmd.token);
+  event_.Unlock();
+}
+
+uint64_t RageLog::LogWriter::NextTokenLocked() { return next_token_++; }
+
+void RageLog::LogWriter::CompleteTokenLocked(uint64_t token) {
+  if (token > completed_token_) {
+    completed_token_ = token;
+  }
+  event_.Broadcast();
+}
+
+void RageLog::LogWriter::WaitForTokenLocked(uint64_t token) {
+  while (completed_token_ < token) {
+    event_.Wait();
+  }
+}
+
+void RageLog::LogWriter::AppendLine(std::string& out, const std::string& line) {
+  out.append(line);
+  out.append("\n");
+}
+
+void RageLog::LogWriter::FlushOpenFiles() {
+  if ((enabled_mask_ & FileLog) && file_log->IsOpen()) {
+    file_log->Flush();
+  }
+  if ((enabled_mask_ & FileInfo) && file_info->IsOpen()) {
+    file_info->Flush();
+  }
+  if ((enabled_mask_ & FileUser) && file_user_log->IsOpen()) {
+    file_user_log->Flush();
+  }
+}
+
+// Enable or disable writing for the specified file mask.
+// When enabling, open files as needed.
+// when disabling, flush and close to avoid losing buffered logs.
+void RageLog::LogWriter::SetEnabledInternal(int fileMask, bool enable) {
+  if (enable) {
+    enabled_mask_ |= fileMask;
+    if ((fileMask & FileLog) && !file_log->IsOpen()) {
+      if (!file_log->Open(LOG_PATH, RageFile::WRITE | RageFile::STREAMED)) {
+        fprintf(
+            stderr, "Couldn't open %s: %s\n", LOG_PATH,
+            file_log->GetError().c_str());
+      }
+    }
+    if ((fileMask & FileInfo) && !file_info->IsOpen()) {
+      if (!file_info->Open(INFO_PATH, RageFile::WRITE | RageFile::STREAMED)) {
+        fprintf(
+            stderr, "Couldn't open %s: %s\n", INFO_PATH,
+            file_info->GetError().c_str());
+      }
+    }
+    if ((fileMask & FileUser) && !file_user_log->IsOpen()) {
+      if (!file_user_log->Open(
+              USER_PATH, RageFile::WRITE | RageFile::STREAMED)) {
+        fprintf(
+            stderr, "Couldn't open %s: %s\n", USER_PATH,
+            file_user_log->GetError().c_str());
+      }
+    }
+  } else {
+    // Drain to disk before closing to avoid dropping buffered logs.
+    FlushOpenFiles();
+    enabled_mask_ &= ~fileMask;
+    if ((fileMask & FileLog) && file_log->IsOpen()) {
+      file_log->Close();
+    }
+    if ((fileMask & FileInfo) && file_info->IsOpen()) {
+      file_info->Close();
+    }
+    if ((fileMask & FileUser) && file_user_log->IsOpen()) {
+      file_user_log->Close();
+    }
+  }
+}
+
+int RageLog::LogWriter::ThreadMain() {
+  RageThreadRegister registerThread(ragelog_thread_name);
+
+  bool wroteSinceFlush = false;
+  RageTimer nextFlush;
+  nextFlush.SetZero();
+
+  while (true) {
+    std::deque<LogCommand> local;
+    bool timedOut = false;
+    event_.Lock();
+    while (true) {
+      if (!queue_.empty()) {
+        break;
+      }
+      if (request_shutdown_) {
+        break;
+      }
+
+      if (wroteSinceFlush) {
+        if (nextFlush.IsZero()) {
+          nextFlush.Touch();
+          nextFlush += FLUSH_INTERVAL_SEC;
+        }
+        if (!event_.Wait(&nextFlush)) {
+          timedOut = true;
+          break;
+        }
+      } else {
+        event_.Wait();
+      }
+    }
+
+    local.swap(queue_);
+    event_.Unlock();
+
+    if (request_shutdown_ && local.empty()) {
+      break;
+    }
+
+    std::string logBuf, infoBuf, userBuf;
+    int batchBytes = 0;
+    uint64_t completeToken = 0;
+    bool doFlushNow = timedOut;
+    bool setNextFlush = false;
+
+    for (LogWriter::LogCommand& cmd : local) {
+      switch (cmd.type) {
+        case RAGELOG_WRITE_LINE:
+          if (cmd.fileMask & FileLog) {
+            AppendLine(logBuf, cmd.line);
+            batchBytes += cmd.line.size() + 1;
+          }
+          if (cmd.fileMask & FileInfo) {
+            AppendLine(infoBuf, cmd.line);
+            batchBytes += cmd.line.size() + 1;
+          }
+          if (cmd.fileMask & FileUser) {
+            AppendLine(userBuf, cmd.line);
+            batchBytes += cmd.line.size() + 1;
+          }
+          wroteSinceFlush = true;
+          setNextFlush = true;
+          break;
+        case RAGELOG_ENABLE:
+          SetEnabledInternal(cmd.fileMask, cmd.enable);
+          completeToken = std::max<uint64_t>(completeToken, cmd.token);
+          break;
+        case RAGELOG_REQUEST_FLUSH:
+          want_flush_soon_ = true;
+          break;
+        case RAGELOG_FLUSH_AND_WAIT:
+          doFlushNow = true;
+          completeToken = std::max<uint64_t>(completeToken, cmd.token);
+          break;
+        case RAGELOG_HALT:
+          request_shutdown_ = true;
+          doFlushNow = true;
+          completeToken = std::max<uint64_t>(completeToken, cmd.token);
+          break;
+      }
+
+      if (batchBytes >= MAX_BATCH_BYTES) {
+        doFlushNow = true;
+      }
+    }
+
+    if ((enabled_mask_ & FileLog) && file_log->IsOpen() && !logBuf.empty()) {
+      file_log->Write(logBuf);
+    }
+    if ((enabled_mask_ & FileInfo) && file_info->IsOpen() &&
+        !infoBuf.empty()) {
+      file_info->Write(infoBuf);
+    }
+    if ((enabled_mask_ & FileUser) && file_user_log->IsOpen() &&
+        !userBuf.empty()) {
+      file_user_log->Write(userBuf);
+    }
+
+    if (want_flush_soon_) {
+      doFlushNow = true;
+      want_flush_soon_ = false;
+    }
+
+    if (doFlushNow && wroteSinceFlush) {
+      FlushOpenFiles();
+      wroteSinceFlush = false;
+      nextFlush.SetZero();
+    } else if (setNextFlush) {
+      nextFlush.SetZero();
+    }
+
+    if (completeToken != 0) {
+      event_.Lock();
+      CompleteTokenLocked(completeToken);
+      event_.Unlock();
+    }
+  }
+
+  FlushOpenFiles();
+  return 0;
 }
 
 #define NEWLINE "\n"

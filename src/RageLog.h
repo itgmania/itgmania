@@ -41,6 +41,8 @@ class RageLog {
   bool user_log_to_disk_;
   bool flush_;
   bool show_log_output_;
+  struct LogWriter;
+  LogWriter* log_writer_;
   void Write(int, const std::string& str);
   void UpdateMappedLog();
   void AddToInfo(const std::string& buf);
