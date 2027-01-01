@@ -16,6 +16,10 @@ inputs:
     description: "Whether to use the Ninja generator on Linux and macOS"
     required: false
     default: "false"
+  build_dir:
+    description: "Build directory used for CPack artifacts"
+    required: false
+    default: "build"
 
 runs:
   using: "composite"
@@ -68,37 +72,24 @@ runs:
           echo "CMAKE_FLAGS=-G Ninja" >> $GITHUB_ENV
         fi
         echo "CMAKE_BUILD_FLAGS=--parallel $(nproc)" >> $GITHUB_ENV
-        echo "ARTIFACT_PATH=build/ITGmania-*.tar.gz" >> $GITHUB_ENV
+        echo "ARTIFACT_PATH=${{ inputs.build_dir }}/ITGmania-*.tar.gz" >> $GITHUB_ENV
       shell: bash
 
     - name: Set CMake environment variables (macOS)
       if: runner.os == 'macOS'
       run: |
-        ARCH="${{ inputs.arch }}"
-        if [ -z "$ARCH" ]; then
-          ARCH="arm64"
-        fi
-        CMAKE_FLAGS="-DCMAKE_OSX_ARCHITECTURES=${ARCH}"
         if [ "${{ inputs.ninja }}" = "true" ]; then
-          CMAKE_FLAGS="-G Ninja ${CMAKE_FLAGS}"
+          echo "CMAKE_FLAGS=-G Ninja" >> "$GITHUB_ENV"
         fi
-        echo "CMAKE_FLAGS=${CMAKE_FLAGS}" >> "$GITHUB_ENV"
         echo "CMAKE_BUILD_FLAGS=--parallel $(sysctl -n hw.logicalcpu)" >> "$GITHUB_ENV"
-        echo "ARTIFACT_PATH=build/ITGmania-*.dmg" >> "$GITHUB_ENV"
+        echo "ARTIFACT_PATH=${{ inputs.build_dir }}/ITGmania-*.dmg" >> "$GITHUB_ENV"
       shell: bash
 
-    - name: Set CMake environment variables (Windows x86_64)
-      if: inputs.os == 'windows-2022'
+    - name: Set CMake environment variables (Windows)
+      if: runner.os == 'Windows'
       run: |
         echo "CMAKE_BUILD_FLAGS=--parallel $env:NUMBER_OF_PROCESSORS" >> $env:GITHUB_ENV
-        echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
-      shell: pwsh
-
-    - name: Set CMake environment variables (Windows ARM64)
-      if: inputs.os == 'windows-11-arm'
-      run: |
-        echo "CMAKE_FLAGS=-A ARM64" >> $env:GITHUB_ENV
-        echo "ARTIFACT_PATH=build/ITGmania-*.exe" >> $env:GITHUB_ENV
+        echo "ARTIFACT_PATH=${{ inputs.build_dir }}/ITGmania-*.exe" >> $env:GITHUB_ENV
       shell: pwsh
 
     - name: Set ccache environment

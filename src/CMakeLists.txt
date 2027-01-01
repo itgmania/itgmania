@@ -641,7 +641,8 @@ sm_copy_runtime_libraries(itgmania_unit_tests)
 
 include(GoogleTest)
 gtest_discover_tests(itgmania_unit_tests
-  DISCOVERY_MODE PRE_TEST)
+  DISCOVERY_MODE PRE_TEST
+  DISCOVERY_TIMEOUT 60)
 
 add_custom_target(run-tests
   COMMAND $<TARGET_FILE:itgmania_unit_tests>

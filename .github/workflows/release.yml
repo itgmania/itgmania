@@ -26,22 +26,34 @@ jobs:
           - os: ubuntu-24.04
             artifact_id: ubuntu-24.04
             name: Ubuntu (x86_64)
+            configure_preset: linux-release
+            build_preset: linux-release
           - os: ubuntu-24.04-arm
             artifact_id: ubuntu-24.04-arm
             name: Ubuntu (ARM)
+            configure_preset: linux-release
+            build_preset: linux-release
           - os: macos-latest
             arch: arm64
             artifact_id: macos-latest
             name: macOS (M1)
+            configure_preset: macos-arm64-release
+            build_preset: macos-arm64-release
           - os: macos-15
             arch: x86_64
             artifact_id: macos-15-intel
             name: macOS (Intel)
+            configure_preset: macos-x86_64-release
+            build_preset: macos-x86_64-release
           - os: windows-2022
             artifact_id: windows-2022
             name: Windows (x86_64)
+            configure_preset: windows-x64
+            build_preset: windows-x64-release
           - os: windows-11-arm
             name: Windows (arm64)
+            configure_preset: windows-arm64
+            build_preset: windows-arm64-release
 
     name: ${{ matrix.name }}
 
@@ -57,11 +69,12 @@ jobs:
           arch: ${{ matrix.arch }}
           ccache: 'false'
           ninja: 'true'
+          build_dir: build/${{ matrix.configure_preset }}
 
       - name: Configure nightly release
         if: github.ref_name == 'beta'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --preset ${{ matrix.configure_preset }}
           -DWITH_FULL_RELEASE=Off -DWITH_NIGHTLY_RELEASE=On
           -DWITH_CLUB_FANTASTIC=Off
           ${{ env.CMAKE_FLAGS }}
@@ -69,19 +82,13 @@ jobs:
       - name: Configure full release
         if: github.ref_name == 'release'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --preset ${{ matrix.configure_preset }}
           -DWITH_FULL_RELEASE=On -DWITH_NIGHTLY_RELEASE=Off
           -DWITH_CLUB_FANTASTIC=Off
           ${{ env.CMAKE_FLAGS }}
 
       - name: Create package (no songs)
-        run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cmake --build build --config Release ${{ env.CMAKE_BUILD_FLAGS }} --target package
-          else
-            cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target package
-          fi
-        shell: bash
+        run: cmake --build --preset ${{ matrix.build_preset }} ${{ env.CMAKE_BUILD_FLAGS }} --target package
 
       - name: Upload artifact (no songs)
         uses: actions/upload-artifact@v7.0.2
@@ -100,16 +107,10 @@ jobs:
         shell: bash
 
       - name: Reconfigure with Club Fantastic
-        run: cmake -B build -DWITH_CLUB_FANTASTIC=On
+        run: cmake -B build/${{ matrix.configure_preset }} -DWITH_CLUB_FANTASTIC=On
 
       - name: Create package (Club Fantastic)
-        run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cmake --build build --config Release ${{ env.CMAKE_BUILD_FLAGS }} --target package
-          else
-            cmake --build build ${{ env.CMAKE_BUILD_FLAGS }} --target package
-          fi
-        shell: bash
+        run: cmake --build --preset ${{ matrix.build_preset }} ${{ env.CMAKE_BUILD_FLAGS }} --target package
 
       - name: Upload artifact (Club Fantastic)
         uses: actions/upload-artifact@v7.0.2

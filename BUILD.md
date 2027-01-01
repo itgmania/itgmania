@@ -52,6 +52,36 @@ There are many package managers available for Linux. Look at your manual for mor
 
 There are two ways of working with cmake: the command line and the GUI.
 
+#### CMake Presets
+
+The repository includes a `CMakePresets.json` file (requires CMake 3.21 or newer) with configure, build, and test presets for Linux, macOS, and Windows. Build directories are placed under `build/<preset-name>`.
+
+List the presets available for your OS:
+
+```sh
+cmake --list-presets
+```
+
+Configure, build, and run unit tests with a preset (for example, on Linux):
+
+```sh
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+ctest --preset linux-debug
+```
+
+On macOS, both Apple Silicon (`macos-arm64-*`) and Intel (`macos-x86_64-*`) presets are provided in `debug`, `relwithdebinfo`, and `release` variants.
+
+On Windows, configure presets (`windows-x64` and `windows-arm64`) are multi-config; select the build configuration using the matching build and test presets:
+
+```sh
+cmake --preset windows-x64
+cmake --build --preset windows-x64-release
+ctest --preset windows-x64-release
+```
+
+Presets omit an explicit `generator` so your system default is used automatically while still respecting `CMAKE_GENERATOR` (such as `Ninja`). For local overrides (for example, setting a generator, enabling `ccache`, or configuring `SM_FFMPEG_CACHE_DIR`), create a `CMakeUserPresets.json` file; it is ignored by Git.
+
 #### CMake Command Line
 
 If you are unfamiliar with cmake, first run `cmake --help`. This will present a list of options and generators.
