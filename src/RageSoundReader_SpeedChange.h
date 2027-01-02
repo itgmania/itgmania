@@ -39,6 +39,8 @@ class RageSoundReader_SpeedChange : public RageSoundReader_Filter {
   void Reset();
 
   int GetCursorAvail() const;
+  float GetHeardRatio() const;
+  float GetBlockRatio() const;
 
   int GetWindowSizeFrames() const;
   int GetToleranceFrames() const { return GetWindowSizeFrames() / 4; }
@@ -57,6 +59,8 @@ class RageSoundReader_SpeedChange : public RageSoundReader_Filter {
   float speed_ratio_;
   float trailing_speed_ratio_;
   float error_frames_;
+
+  float position_lead_;
 };
 
 #endif

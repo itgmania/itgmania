@@ -48,6 +48,7 @@ void RageSoundReader_SpeedChange::Reset() {
   uncorrelated_pos_ = 0;
   pos_ = 0;
   error_frames_ = 0;
+  position_lead_ = 0;
 }
 
 static int FindClosestMatch(
@@ -143,6 +144,7 @@ void RageSoundReader_SpeedChange::EraseData(int frames_to_delete) {
     }
     ASSERT(c.correlated_pos_ >= frames_to_delete);
     c.correlated_pos_ -= frames_to_delete;
+    c.last_correlated_pos_ -= frames_to_delete;
   }
 }
 
@@ -151,15 +153,35 @@ int RageSoundReader_SpeedChange::Step() {
     return FillData(GetWindowSizeFrames());
   }
 
-  /* If m_iPos is non-zero, we just finished playing a previous block, so
+  /* If pos_ is non-zero, we just finished playing a previous block, so
    * advance forward. */
   if (pos_) {
-    /* Advance m_iCorrelatedPos past the data that was just copied, to point to
+    /* If GetBlockRatio() kept the position we reported for that block ahead of
+     * the sound, carry the difference into the next block, so it can catch
+     * up. */
+    if (position_lead_ > 0 || GetBlockRatio() != GetHeardRatio()) {
+      float last_correlated_pos = 0;
+      float next_pos = 0;
+      for (size_t i = 0; i < channels_.size(); ++i) {
+        last_correlated_pos += channels_[i].last_correlated_pos_;
+        next_pos += channels_[i].correlated_pos_ + pos_;
+      }
+      last_correlated_pos /= channels_.size();
+      next_pos /= channels_.size();
+      float reported_pos =
+          last_correlated_pos + position_lead_ + pos_ * GetBlockRatio();
+      position_lead_ = std::max(0.0f, reported_pos - next_pos);
+    }
+
+    /* Advance correlated_pos_ past the data that was just copied, to point to
      * the sound that we would have played if we had continued copying at that
-     * point. */
+     * point.  Until a new slice is found, that's what we'll play, so point
+     * last_correlated_pos_ there too; if we stop early (EOF or an error), the
+     * next block continues it instead of fading from a stale position. */
     for (size_t i = 0; i < channels_.size(); ++i) {
       ASSERT(channels_[i].correlated_pos_ + pos_ <= data_buffer_avail_frames_);
       channels_[i].correlated_pos_ += pos_;
+      channels_[i].last_correlated_pos_ = channels_[i].correlated_pos_;
     }
 
     /* Advance m_iUncorrelatedPos to the position we'd prefer to continue
@@ -176,18 +198,18 @@ int RageSoundReader_SpeedChange::Step() {
     pos_ = 0;
   }
 
-  /* Update m_fTrailingSpeedRatio.  Do this after advancing m_iUncorrelatedPos,
-   * so changes to m_iUncorrelatedPos line up with GetNextSourceFrame. */
+  /* Update trailing_speed_ratio_.  Do this after advancing m_iUncorrelatedPos,
+   * so the block we just played advances it by the ratio it was played at. */
   trailing_speed_ratio_ = speed_ratio_;
 
   /* We don't need any data before the earlier of m_iUncorrelatedPos or
-   * m_iCorrelatedPos. */
+   * correlated_pos_. */
   int to_delete = uncorrelated_pos_;
   for (size_t i = 0; i < channels_.size(); ++i) {
     ChannelInfo& c = channels_[i];
     ASSERT(c.correlated_pos_ <= data_buffer_avail_frames_);
     to_delete = std::min(to_delete, c.correlated_pos_);
-    // iToDelete = std::min( iToDelete, m_iDataBufferAvailFrames );
+    // iToDelete = std::min( iToDelete, data_buffer_avail_frames_ );
   }
   EraseData(to_delete);
 
@@ -216,7 +238,7 @@ int RageSoundReader_SpeedChange::Step() {
   /* Starting at our preferred position (m_iUncorrelatedPos), within
    * GetToleranceFrames(), search for data that looks like the sound we would
    * have continued playing if we kept going from the old position
-   * (m_iCorrelatedPos). */
+   * (correlated_pos_). */
   int correlated_to_match = GetWindowSizeFrames() / 4;
   int uncorrelated_to_match =
       GetToleranceFrames() + correlated_to_match;  // maximum distance to search
@@ -270,18 +292,22 @@ int RageSoundReader_SpeedChange::Read(float* buf, int frames) {
       if (!GetCursorAvail()) {
         return END_OF_FILE;
       }
-      continue;
+
+      /* The ratio of the new block isn't known until Step() finds its slice.
+       * Return no data, so the caller gets the new block's position and ratio
+       * before reading it. */
+      return 0;
     }
 
-    /* copy GetWindowSizeFrames() from iCorrelatedPos */
-    int frames_len = frames;
-    int frames_avail = std::min(cursor_avail, frames_len);
+    // get GetWindowSizeFrames() from iCorrelatedPos
+    int total_frame_count = frames;
+    int frames_available = std::min(cursor_avail, total_frame_count);
 
-    frames -= frames_avail;
-    int frames_read = frames_avail;
+    frames -= frames_available;
+    int frames_read = frames_available;
 
     int window_size_frames = GetWindowSizeFrames();
-    while (frames_avail--) {
+    while (frames_available--) {
       for (size_t i = 0; i < channels_.size(); ++i) {
         ChannelInfo& c = channels_[i];
         float i1 = c.data_buffer_[c.correlated_pos_ + pos_];
@@ -315,26 +341,58 @@ bool RageSoundReader_SpeedChange::SetProperty(
   return RageSoundReader_Filter::SetProperty(property, value);
 }
 
+/* Each block crossfades from the slice we were playing (last_correlated_pos_)
+ * into the new one (correlated_pos_), and the next block continues the new
+ * slice from correlated_pos_ + GetWindowSizeFrames().  The sound heard moves
+ * linearly between those over the block; return how many source frames it
+ * moves per output frame, averaged over channels. */
+float RageSoundReader_SpeedChange::GetHeardRatio() const {
+  float distance = 0;
+  for (size_t i = 0; i < channels_.size(); ++i) {
+    const ChannelInfo& c = channels_[i];
+    distance += c.correlated_pos_ - c.last_correlated_pos_;
+  }
+  distance /= channels_.size();
+
+  int window_size_frames = GetWindowSizeFrames();
+  return (window_size_frames + distance) / window_size_frames;
+}
+
+/* Return the ratio we report for this block: the heard ratio, less what it
+ * takes to catch up with the sound if the reported position is
+ * position_lead_ frames ahead of it.  The heard ratio varies around the speed
+ * by up to a quarter, so below about 0.25x the new slice can start before the
+ * old one, and the sound heard moves backwards.  Positions must not, so keep
+ * the ratio above a quarter of the speed, and catch up in later blocks. */
+float RageSoundReader_SpeedChange::GetBlockRatio() const {
+  float ratio = GetHeardRatio() - position_lead_ / GetWindowSizeFrames();
+  return std::max(ratio, trailing_speed_ratio_ / 4.f);
+}
+
 int RageSoundReader_SpeedChange::GetNextSourceFrame() const {
-  float ratio = trailing_speed_ratio_;
+  /* Report the position of the sound being heard in the crossfade. The
+   * uncorrelated position is only where the search for the new slice began. */
+  float last_correlated_pos = 0;
+  for (size_t i = 0; i < channels_.size(); ++i) {
+    last_correlated_pos += channels_[i].last_correlated_pos_;
+  }
+  last_correlated_pos /= channels_.size();
+  float pos = last_correlated_pos + position_lead_ + pos_ * GetBlockRatio();
 
   int source_frame = RageSoundReader_Filter::GetNextSourceFrame();
-  int pos = static_cast<int>((pos_ * ratio) + 0.5);
-
   source_frame -= data_buffer_avail_frames_;
-  source_frame += uncorrelated_pos_ + pos;
+  source_frame += static_cast<int>(pos + 0.5f);
   return source_frame;
 }
 
 float RageSoundReader_SpeedChange::GetStreamToSourceRatio() const {
-  /* If the ratio has changed and GetCursorAvail() is 0, the new ratio will
-   * become the real ratio on the next read.  Otherwise, we'll continue using
-   * our old ratio for a bit longer. */
+  /* If GetCursorAvail() is 0, the next read starts a new block, with the new
+   * ratio if it has changed; it returns no data, so the caller sees the
+   * block's real ratio before reading it. */
   if (GetCursorAvail() == 0) {
     return speed_ratio_ * RageSoundReader_Filter::GetStreamToSourceRatio();
   } else {
-    return trailing_speed_ratio_ *
-           RageSoundReader_Filter::GetStreamToSourceRatio();
+    return GetBlockRatio() * RageSoundReader_Filter::GetStreamToSourceRatio();
   }
 }
 
